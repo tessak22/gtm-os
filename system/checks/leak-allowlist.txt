@@ -1,0 +1,8 @@
+# <path glob><TAB><term or pattern>: that term is allowed in matching files only.
+# Example (tab between the two): docs/my-setup.md	SomeEmployer
+*	@example.com
+os.conf	tabstack
+jobs/competitor-watch/*	tabstack
+docs/connectors.md	tabstack
+tests/leak-scan.bats	/Users/someone
+tests/leak-scan.bats	realco.io

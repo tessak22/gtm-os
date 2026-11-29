@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Scan files for things that must never ship: home paths, emails, key shapes (public
+# patterns in leak-patterns.txt) and private names (denylist kept outside the repo).
+#
+# Usage: system/checks/leak-scan [--denylist FILE] [PATH...]
+# Denylist source, first found: --denylist, $LEAK_DENYLIST (newline list),
+# ~/.config/gtm-os/leak-denylist.txt. Denylist terms match as whole words, any case.
+# Allowlist: leak-allowlist.txt lines "<path glob><TAB><term>".
+# Exit 0 clean, 1 with "LEAK <path>:<line>: <term>" lines.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="${GTM_ROOT:-$(cd "$HERE/../.." && pwd)}"
+PATTERNS="$HERE/leak-patterns.txt"
+ALLOW="$HERE/leak-allowlist.txt"
+
+denyfile=""
+if [ "${1:-}" = "--denylist" ]; then denyfile="$2"; shift 2; fi
+tmpdeny="$(mktemp)"; trap 'rm -f "$tmpdeny"' EXIT
+if [ -n "$denyfile" ]; then
+  cat "$denyfile" > "$tmpdeny"
+elif [ -n "${LEAK_DENYLIST:-}" ]; then
+  printf '%s\n' "$LEAK_DENYLIST" > "$tmpdeny"
+elif [ -f "$HOME/.config/gtm-os/leak-denylist.txt" ]; then
+  cat "$HOME/.config/gtm-os/leak-denylist.txt" > "$tmpdeny"
+fi
+
+# Files to scan.
+files=()
+if [ "$#" -gt 0 ]; then
+  for p in "$@"; do
+    if [ -d "$p" ]; then
+      while IFS= read -r f; do files+=("$f"); done < <(find "$p" -type f -not -path '*/.git/*' -not -path '*/state/*' -not -path '*/outputs/*')
+    else
+      files+=("$p")
+    fi
+  done
+else
+  cd "$ROOT" || exit 2
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    while IFS= read -r f; do [ -f "$f" ] && files+=("$f"); done < <(git ls-files --cached --others --exclude-standard)
+  else
+    while IFS= read -r f; do files+=("${f#./}"); done < <(find . -type f -not -path './.git/*' -not -path './state/*' -not -path './outputs/*')
+  fi
+fi
+
+allowed() { # allowed <file> <matched text>
+  local f="$1" text="$2" glob term
+  [ -f "$ALLOW" ] || return 1
+  while IFS=$'\t' read -r glob term; do
+    case "$glob" in ''|\#*) continue ;; esac
+    [ -n "$term" ] || continue
+    # shellcheck disable=SC2254
+    case "$f" in $glob) ;; *) continue ;; esac
+    if printf '%s' "$text" | grep -qiF -- "$term"; then return 0; fi
+  done < "$ALLOW"
+  return 1
+}
+
+found=0
+report() { # report <file> <lineno> <term> <linetext>
+  if allowed "$1" "$4"; then return; fi
+  echo "LEAK $1:$2: $3"
+  found=1
+}
+
+for f in "${files[@]}"; do
+  case "$f" in *leak-patterns.txt|*leak-allowlist.txt) continue ;; esac
+  # Skip binary files.
+  if ! grep -Iq . "$f" 2>/dev/null; then continue; fi
+  while IFS= read -r pat; do
+    case "$pat" in ''|\#*) continue ;; esac
+    while IFS=: read -r ln text; do
+      [ -n "$ln" ] || continue
+      report "$f" "$ln" "$pat" "$text"
+    done < <(grep -niE -- "$pat" "$f" 2>/dev/null)
+  done < "$PATTERNS"
+  while IFS= read -r term; do
+    case "$term" in ''|\#*) continue ;; esac
+    while IFS=: read -r ln text; do
+      [ -n "$ln" ] || continue
+      report "$f" "$ln" "$term" "$text"
+    done < <(grep -niwF -- "$term" "$f" 2>/dev/null)
+  done < "$tmpdeny"
+done
+
+exit "$found"

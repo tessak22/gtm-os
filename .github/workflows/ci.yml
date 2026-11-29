@@ -1,0 +1,25 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then brew install bats-core shellcheck jq; else sudo apt-get update && sudo apt-get install -y bats shellcheck jq sqlite3; fi
+      - name: shellcheck
+        run: |
+          files=$(grep -rlE '^#!/usr/bin/env bash' system jobs 2>/dev/null; ls system/lib/*.sh 2>/dev/null)
+          shellcheck $files
+      - name: tests
+        run: bats tests/
+      - name: leak scan
+        env:
+          LEAK_DENYLIST: ${{ secrets.LEAK_DENYLIST }}
+        run: system/checks/leak-scan
+      - name: no em dashes
+        run: "! git grep -n $'\\u2014' -- . ':!system/checks/rules/em-dash.sh' ':!tests/fixtures/**'"

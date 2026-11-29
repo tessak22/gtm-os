@@ -1,0 +1,9 @@
+# Generic patterns that must never appear in this repo (extended regex, case-insensitive).
+# Private names (products, employers, people, IDs) live outside the repo:
+# ~/.config/gtm-os/leak-denylist.txt locally, LEAK_DENYLIST secret in CI.
+/Users/[a-z]
+/home/[a-z]
+[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}
+sk-[A-Za-z0-9_-]{20,}
+ghp_[A-Za-z0-9]{20,}
+xox[bp]-[A-Za-z0-9-]{10,}

@@ -1,0 +1,7 @@
+# Runtime state: run logs, locks, decision inbox, memory database. Never committed.
+state/
+# Your reports, drafts, and tasks. Delete this line if you want them in git.
+outputs/
+.DS_Store
+.env
+.env.*
