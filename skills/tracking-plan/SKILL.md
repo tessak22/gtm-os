@@ -38,7 +38,7 @@ Names one milestone event per journey stage, so the weekly report and journey me
 
 Files mode: write the plan to `outputs/tracking-plan-<product>.md` (replace an older one after showing the person what changes). Quiver mode: `save_artifact`, title `Tracking Plan YYYY-MM-DD`, tags `tracking-plan` and the product. Layout in [plan-format.md](plan-format.md). Then update the Milestone event column in the weekly numbers file only if the person says yes.
 
-One decision: "Adopt this tracking plan and add a task for each event that is missing or needs a change?" with the plan as artifact and the analytics view (or the plan) as evidence.
+One decision: "Adopt this tracking plan and add a task for each event that is missing or needs a change?" with the plan as artifact and, as evidence, the analytics view, or with no connector the `## Developer journey` section of the audience (`profile/<product>/audience.md` or the Quiver audience).
 
 ## Which note to open for which task
 
