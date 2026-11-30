@@ -399,7 +399,7 @@ SQL
 # and rebuilt, without the deleted row, the next time FTS5 is available. Prints the id, or
 # nothing when the observation does not exist.
 mem_forget_hard() {
-  local out t wipe="" fts_step=""
+  local out t wipe="" unlock="" fts_step=""
   if [ "$MEM_FTS" = 1 ]; then
     fts_step="INSERT INTO observations_fts(observations_fts) VALUES ('optimize');"
   elif [ -s "$MEM_DB" ] && [ "$(sqlite3 -init /dev/null -batch "$MEM_DB" '.timeout 5000' \
@@ -407,13 +407,16 @@ mem_forget_hard() {
     for t in data idx docsize; do
       wipe="${wipe}DELETE FROM observations_fts_$t WHERE EXISTS (SELECT 1 FROM observations WHERE id = :id);"$'\n'
     done
+    # Some builds (Ubuntu's sqlite3) run in defensive mode, which makes the index tables read-only.
+    unlock=".dbconfig defensive off"
   fi
   out="$({
     _pi id "$1"; _pn reason "$2"
-    # The pragma echoes its new value; .output keeps that out of the id we print.
+    # The pragma and .dbconfig echo their new values; .output keeps that out of the id we print.
     cat <<SQL
 .output /dev/null
 PRAGMA secure_delete = ON;
+${unlock}
 .output stdout
 BEGIN IMMEDIATE;
 INSERT INTO forgotten (observation_id, reason, hard)
