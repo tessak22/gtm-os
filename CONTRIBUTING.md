@@ -10,13 +10,19 @@ Read [AGENTS.md](AGENTS.md) first. It holds the rules every agent in this repo f
 
 ## Run the checks
 
-You need `bats`, `shellcheck`, `jq`, and `sqlite3` (`brew install bats-core shellcheck jq` on macOS; `sudo apt-get install bats shellcheck jq sqlite3` on Debian or Ubuntu). CI runs the same four steps on macOS and Linux for every push and pull request.
+You need `bats`, `shellcheck`, `jq`, and `sqlite3` (`brew install bats-core shellcheck jq` on macOS; `sudo apt-get install bats shellcheck jq sqlite3` on Debian or Ubuntu). CI runs these same steps on macOS and Linux for every push and pull request.
 
 ```
 bats tests/
 ```
 
 The test suite. Tests use fake harnesses and fake `curl`, so they make no network calls and spend nothing. Run one file with `bats tests/<name>.bats`.
+
+```
+GTM_SQLITE_NO_FTS=1 bats tests/memory.bats tests/hooks.bats tests/doctor.bats
+```
+
+The memory tests again with full-text search turned off, as on sqlite builds that lack it.
 
 ```
 shellcheck -x $( { grep -rlE '^#!/usr/bin/env bash' system jobs; ls system/lib/*.sh system/memory.d/*.sh system/store.d/*.sh system/schedule.d/*.sh system/checks/rules/*.sh jobs/*/job.sh; } 2>/dev/null | sort -u)
