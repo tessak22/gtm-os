@@ -21,6 +21,8 @@ Seven rows, Discovery to Advocacy. Conversion shows numerator, denominator, and 
 ## Time to value
 Median and 75th percentile (measured), and the newest walked time from journey-audit, each labeled.
 
+## Targets                (only when strategy.md has targets: measure, value, target, the period it names)
+## Revenue influence      (only with a CRM connector: coverage, then opportunities and pipeline touched; else one "unavailable" line)
 ## Acquisition            (top sources, pages, search queries, only when a connector returned them)
 ## Shipped last week      (content published, with links)
 ## Signals                (2 or 3 facts from the week's job reports, each linked)

@@ -30,3 +30,11 @@ Median and 75th percentile from the First Impression milestone (signup) to the F
 ## Connector queries
 
 One bounded aggregate query per number: counts or medians for the window, never raw rows. Exclude internal and test accounts when the connector allows it, and say how. When a connector cannot answer a number, it is unavailable from that source; fall back to the scorecard.
+
+## Targets
+
+When `profile/<product>/strategy.md` exists and no longer holds the fill-me-in line (Quiver: the `Strategy and Targets` artifact), read its Targets table. For each row whose Measure matches a scorecard row by name, show the nearest target still ahead of this week (30, 90, or 365 days from the Written date) and the period it names. Compare the value with the target only; never compute a pace or a forecast. No file, or no target for a row: leave the row out of the Targets section.
+
+## Revenue influence
+
+Only when the facts list a CRM tool among the connectors. Follow `skills/revenue-influence/method.md`: coverage first (the share of new opportunities this week whose contacts match developers in analytics), then the counts of new opportunities and pipeline touched by each journey stage and DevRel touchpoint, as association. Coverage under the method's threshold, or no CRM tool: one line, "Revenue influence: unavailable (<reason>)". Never zero.

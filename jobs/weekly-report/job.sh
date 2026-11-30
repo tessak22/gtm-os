@@ -77,6 +77,12 @@ PRE() {
     echo "Analytics connectors: none configured."
   fi
 
+  if [ -f "profile/$WR_PRODUCT/strategy.md" ] && ! grep -qF '<!-- fill me in -->' "profile/$WR_PRODUCT/strategy.md"; then
+    echo "Strategy and targets: profile/$WR_PRODUCT/strategy.md. Show the Targets section per metrics.md."
+  else
+    echo "Strategy and targets: none written (profile/$WR_PRODUCT/strategy.md missing or still the template); leave out the Targets section."
+  fi
+
   nf="$(wr_numbers_file)"
   if [ ! -f "$nf" ]; then
     mkdir -p outputs

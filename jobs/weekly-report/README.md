@@ -27,4 +27,6 @@ One report per week, `Weekly Marketing Report: <Mon date>`, saved through the st
 - D1 | my-product | weekly-report | Fill in outputs/weekly-numbers.md for the week of 2026-11-23, then rerun weekly-report? | recommend: yes | evidence: outputs/weekly-numbers.md | artifact: outputs/reports/2026/11/weekly-report-my-product-2026-11-30.md
 ```
 
+With targets in `profile/<product>/strategy.md` (the `strategy` skill writes it), the report shows each number beside its target. With a read-only CRM tool in `TOOLS_weekly_report`, it adds a revenue influence section (method in the `revenue-influence` skill); without one, that section says "unavailable".
+
 `leadership-report` builds its monthly numbers from these reports.

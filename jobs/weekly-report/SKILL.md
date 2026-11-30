@@ -5,7 +5,7 @@ description: "Monday weekly marketing report per product: the Five Key Numbers, 
 
 # Weekly marketing report (Mondays)
 
-Load `job-conventions` first and run its Step 0 for the product. Never silent: the report ships even when sources fail (say which). Why: the person counts on a Monday scorecard; a missing report hides that a source broke.
+Load `job-conventions` first and run its Step 0 for the product. Never silent: the report ships even when sources fail (say which). Why: a missing report hides that a source broke.
 
 ## Inputs
 
@@ -24,14 +24,14 @@ Why: these show whether developers arrive, get value, and stay.
 
 ## Data rules
 
-- Missing = **unavailable**, never zero. Say which source failed. Why: a zero reads as a real collapse and triggers the wrong reaction.
-- Every rate shows numerator, denominator, window: "28% (19 of 67 signups, Sep 28 to Oct 4)". Why: a bare percent hides how small the base is and which week it covers.
-- Week over week as absolute and percent; percent only when last week is 10 or more. Why: on small numbers a percent swing is noise that looks dramatic.
-- A stage with no number stays "unavailable"; never fill it in from the stages around it. Why: an interpolated stage invents a conversion rate.
+- Missing = **unavailable**, never zero. Say which source failed. Why: a zero reads as a real collapse.
+- Every rate shows numerator, denominator, window: "28% (19 of 67 signups, Sep 28 to Oct 4)". Why: a bare percent hides the base and the week.
+- Week over week as absolute and percent; percent only when last week is 10 or more. Why: on small numbers a percent swing is noise.
+- A stage with no number stays "unavailable"; never fill it in from the stages around it. Why: interpolating invents a conversion rate.
 - Label each conversion by how it was measured: "cohort" (from a connector, per [metrics.md](metrics.md)) or "weekly flow" (this week's counts, manual scorecard). Why: the two are not comparable.
-- Facts only. No recommendations in the body (they go in Decisions). Why: recommendations in prose never get a yes or no.
-- Label search numbers "provisional" if the window ended under 3 days ago, ad conversions under 7. Why: those keep filling in for days.
-- Max 40 tool calls. Why: keeps a weekly run bounded in time and cost.
+- Facts only. Recommendations go in Decisions. Why: prose never gets a yes or no.
+- Label search numbers "provisional" if the window ended under 3 days ago, ad conversions under 7. Why: they keep filling in.
+- Max 40 tool calls. Why: keeps a run bounded.
 
 ## Sources
 
@@ -39,6 +39,7 @@ Why: these show whether developers arrive, get value, and stay.
 2. **Analytics connectors (optional, reads only).** Only the tools listed in the job facts. Why: a report can never change the person's analytics setup. Follow [metrics.md](metrics.md) for the queries. When a connector and the scorecard disagree, show the connector number and note the difference in Sources and gaps.
 3. **The store.** This week's and next week's calendar and published content (files: `outputs/drafts/` front matter; Quiver: `get_content_calendar`, `list_content`), campaigns (Quiver), tasks (`system/store tasks <product>` or `get_this_week`).
 4. **This week's job reports.** Titles and summary lines only, through the store's prior-report path. The newest journey-audit report gives the walked time to value; show it beside the measured one, labeled.
+5. **Targets and revenue.** Targets from `profile/<product>/strategy.md` (Quiver: the `Strategy and Targets` artifact); revenue influence only from a CRM connector in the facts. Both per [metrics.md](metrics.md). Why: unsourced targets mislead.
 
 ## Anomaly check
 
