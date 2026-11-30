@@ -102,6 +102,15 @@ check() { # check <fixture> [job]
   [[ "$output" == *"FAIL source-links:"*"40%"* ]]
 }
 
+@test "a period label like 4-week is not a figure for source-links" {
+  f="$BATS_TEST_TMPDIR/period.md"
+  printf '# Report\n\n## Headline\n- The 4-week trend and the 12-month view are unavailable.\n- Up 40%% on a 7-day basis.\n' > "$f"
+  check "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"line 4"* ]]
+  [[ "$output" == *"FAIL source-links:"*"40%"* ]]
+}
+
 @test "email address fails secrets-emails" {
   check "$FIX/email.md"
   [ "$status" -eq 1 ]

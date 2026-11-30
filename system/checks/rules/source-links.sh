@@ -3,7 +3,7 @@
 # 1. Every decision's evidence field is a link (http://, https://, file://), a repo path
 #    under outputs/, knowledge/, or profile/, or "none" on a setup decision (artifact: none).
 # 2. A bullet or table row with a figure in it (a number that is not a date, version,
-#    ID, or list marker) sits in a section that links a source somewhere. Sections named
+#    ID, list marker, or a period label like "4-week") sits in a section that links a source somewhere. Sections named
 #    Decisions, Coverage, Log, Deferred, Method, Sources, Notes, Window, Inputs, or any
 #    kind of drafts are exempt, and so are reply drafts and table header rows.
 
@@ -62,6 +62,7 @@ check_source_links() {
       -e 's/(^|[^A-Za-z0-9])[0-9a-f]{7,40}([^A-Za-z0-9]|$)/\1 \2/g' \
       -e 's/(^|[^A-Za-z0-9])D[0-9]+/\1 /g' \
       -e 's/(Week|Q|H)[0-9]+/ /g' \
+      -e 's/[0-9]+-(day|week|month|quarter|year)s?([^A-Za-z]|$)/ \2/g' \
       -e 's/[0-9]+(st|nd|rd|th)([^A-Za-z]|$)/ \2/g' \
       -e 's/^[[:space:]]*[0-9]+\.[[:space:]]//' \
       | grep -q '[0-9]'; then
