@@ -6,7 +6,7 @@ Map of what you can use:
 - Product context: `system/store context <product>` (local profile files, or hosted Quiver when it is on).
 - This job's instructions: its skill (named in the task below) and `skills/job-conventions/SKILL.md`, which every job follows.
 - Knowledge, when this job's tools allow reading it: `knowledge/index.md` first, then the notes it points to. Past work: `system/memory search <words>`.
-- Saving: `system/store save-report` and `system/store add-task`. Nothing else leaves this machine.
+- Saving: the "Save a report" row in `skills/job-conventions/store.md`. Without Quiver, write the report straight to `outputs/reports/YYYY/MM/<job>-<product>-<YYYY-MM-DD>.md`; you can write only under `outputs/` and the folders your job names, never `state/`. Tasks go through `system/store add-task`. Nothing else leaves this machine.
 - The facts below were gathered by a script before you started. Trust them over your own guesses and do not re-fetch them.
 
 Commands: run each one on its own, from the folder you start in, exactly as written (for example `system/store save-report ...`). No `cd`, no chaining with `;`, `&&` or `|`, and no other shell commands your tools do not list. Use Read, Glob and Grep to look at files. Why: each allowed command is matched by how it starts, so a chained or prefixed command is denied, and a denied save loses the run's work.
