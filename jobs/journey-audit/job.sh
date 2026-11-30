@@ -67,17 +67,21 @@ Your only writes are $JA_REL/walk.tsv (the format is in the skill) and saving th
     "WebSearch")
 
   # Web fetch only on the product's own hosts: JOURNEY_DOMAINS from os.conf, plus the hosts of links in
-  # the profile's sources and audience files (files mode).
+  # the "## Your own channels" section of the profile's sources file and in its audience file (files
+  # mode). Communities and newsletters in sources.md are other people's sites and go through system/fetch.
   JA_DOMAINS="$(_ja_var JOURNEY_DOMAINS)"
-  for _ja_f in "profile/$JA_PRODUCT/sources.md" "profile/$JA_PRODUCT/audience.md"; do
-    [ -f "$_ja_f" ] || continue
-    JA_DOMAINS="$JA_DOMAINS $(grep -oE 'https?://[A-Za-z0-9.-]+' "$_ja_f" | sed -E 's#^https?://##' | tr '[:upper:]' '[:lower:]' | tr '\n' ' ')"
-  done
+  _ja_links() { grep -oE 'https?://[A-Za-z0-9.-]+' | sed -E 's#^https?://##' | tr '[:upper:]' '[:lower:]' | tr '\n' ' '; }
+  if [ -f "profile/$JA_PRODUCT/sources.md" ]; then
+    JA_DOMAINS="$JA_DOMAINS $(awk '/^## / { own = ($0 ~ /^## Your own channels/) } own' "profile/$JA_PRODUCT/sources.md" | _ja_links)"
+  fi
+  if [ -f "profile/$JA_PRODUCT/audience.md" ]; then
+    JA_DOMAINS="$JA_DOMAINS $(_ja_links < "profile/$JA_PRODUCT/audience.md")"
+  fi
   # shellcheck disable=SC2086  # JA_DOMAINS is a space-separated list on purpose
   for _ja_d in $(printf '%s\n' $JA_DOMAINS | grep -E '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' | grep -vE '(^|\.)example\.(com|org|net)$' | sort -u); do
     ALLOWED_TOOLS+=("WebFetch(domain:$_ja_d)")
   done
-  unset _ja_f _ja_d
+  unset _ja_d
 
   PRE() {
     local checks last repos r rel stamp

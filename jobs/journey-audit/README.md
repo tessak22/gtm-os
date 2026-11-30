@@ -19,7 +19,7 @@ It never signs up, logs in, joins a waitlist, fills in a form, pays, runs code, 
 - Optional, in `os.conf`:
 
 ```
-JOURNEY_DOMAINS="acme.example docs.acme.example"     # hosts web fetch may read; links in your profile are added
+JOURNEY_DOMAINS="acme.example docs.acme.example"     # hosts web fetch may read; links in your own channels and audience are added
 PRODUCT_REPOS="acme/acme-node acme/acme-cli"        # public repos whose releases trigger a re-walk
 MAX_BUDGET_journey_audit="4.00"                       # a full walk reads many pages
 ```
