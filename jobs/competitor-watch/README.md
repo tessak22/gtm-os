@@ -77,7 +77,7 @@ Then store the key: `system/secret set extract-api-key`. See `docs/connectors.md
 
 ## With hosted Quiver
 
-Hosted Quiver ([QuiverGTM.dev](https://www.quivergtm.dev/)) watches competitors for you and keeps the change logs in your workspace. With `QUIVER="hosted"` for a product, this job is skipped for it (`competitor-watch <product>: skipped, Quiver watches competitors`) and `rival-intel` reads Quiver's scans instead.
+Hosted Quiver ([QuiverGTM.dev](https://quivergtm.dev)) watches competitors for you and keeps the change logs in your workspace. With `QUIVER="hosted"` for a product, this job is skipped for it (`competitor-watch <product>: skipped, Quiver watches competitors`) and `rival-intel` reads Quiver's scans instead.
 
 ## Files
 

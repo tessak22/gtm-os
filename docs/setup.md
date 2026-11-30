@@ -9,7 +9,7 @@ You can also let Claude do most of this for you: finish steps 1 to 4, then type 
 - **A Mac.** Linux works too (the schedule uses cron instead of launchd), but this guide shows the Mac path.
 - **A Claude subscription** (Pro or Max) or an Anthropic API account. Claude Code runs the jobs.
 - **30 to 60 minutes.**
-- **Optional: a hosted Quiver account** from [QuiverGTM.dev](https://www.quivergtm.dev/). GTM OS works fully without it, using files in this folder. With it, your product context, competitors, research, content calendar, and tasks live in your Quiver workspace instead, and Quiver watches your competitors for you. [quiver.md](quiver.md) lists what each job gains. You can decide now or later.
+- **Optional: a hosted Quiver account** from [QuiverGTM.dev](https://quivergtm.dev). GTM OS works fully without it, using files in this folder. With it, your product context, competitors, research, content calendar, and tasks live in your Quiver workspace instead, and Quiver watches your competitors for you. [quiver.md](quiver.md) lists what each job gains. You can decide now or later.
 
 ## 2. Install Claude Code and a few tools
 
@@ -145,10 +145,10 @@ It asks what product you do go-to-market for and turns the name into a short one
 
 ### If you use hosted Quiver
 
-1. Sign up at [https://www.quivergtm.dev/](https://www.quivergtm.dev/). It is self-serve.
+1. Sign up at [quivergtm.dev](https://quivergtm.dev). It is self-serve.
 2. Finish Quiver's onboarding there. It builds your product context (positioning, audience, voice, words to avoid) and your competitor list, so `/setup` does not ask you about those.
 3. Back in Claude Code, paste your workspace URL when `/setup` asks. It looks like `https://<workspace>.quivergtm.dev`.
-4. Copy your workspace's Quiver API key. It is in your Quiver workspace settings. If it has moved, check [Quiver's docs](https://www.quivergtm.dev/docs).
+4. Copy your workspace's Quiver API key. It is in your Quiver workspace settings. If it has moved, check [Quiver's docs](https://quivergtm.dev/docs).
 5. `/setup` gives you a line to paste into the **Terminal app** (not into Claude). It looks like this, with your real folder and product name:
 
    ```

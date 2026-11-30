@@ -136,7 +136,7 @@ EOF
 @test "redaction removes keys, tokens, home paths, emails, and the workspace host" {
   set_conf QUIVER_URL "https://secretco.quivergtm.dev"
   add_section "Save fails for big reports" bug artifacts \
-    "Ran save_artifact from $HOMEPATH/outputs with key $SK, header Authorization: Bearer abc123token, contact person@example.com, url https://secretco.quivergtm.dev/api/mcp and https://www.quivergtm.dev/docs"
+    "Ran save_artifact from $HOMEPATH/outputs with key $SK, header Authorization: Bearer abc123token, contact person@example.com, url https://secretco.quivergtm.dev/api/mcp and https://quivergtm.dev/docs"
   run "$QF" file
   [ "$status" -eq 0 ]
   b="$(cat "$GHDIR/create.md")"
@@ -149,7 +149,7 @@ EOF
   [[ "$b" == *"~/projects/gtm/outputs"* ]]
   [[ "$b" == *"[email]"* ]]
   [[ "$b" == *"https://[workspace]/api/mcp"* ]]
-  [[ "$b" == *"https://www.quivergtm.dev/docs"* ]]
+  [[ "$b" == *"https://quivergtm.dev/docs"* ]]
   [[ "$b" == *"Filed from GTM OS"* ]]
   run "$GTM_ROOT/system/checks/leak-scan" "$GHDIR/create.md"
   [ "$status" -eq 0 ]

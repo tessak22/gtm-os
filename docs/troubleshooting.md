@@ -43,7 +43,7 @@ Better still, delete the folder and clone again as shown in [setup.md](setup.md#
 A job or `system/store context` says `Quiver unreachable: <reason>`. GTM OS stops instead of saving to local files, so nothing ends up in the wrong place.
 
 - **Wrong URL:** check `QUIVER_URL_<product>` in `os.conf`. It is your workspace address, like `https://<workspace>.quivergtm.dev`, with no `/api/mcp` on the end.
-- **Wrong or expired key:** copy a fresh key from your Quiver workspace settings (or [Quiver's docs](https://www.quivergtm.dev/docs) if it has moved), then save it again in the Terminal app: `system/secret set quiver-<product>`. Run the `claude mcp add` line from [quiver.md](quiver.md#connect-hosted-quiver) again too (remove the old one first with `claude mcp remove quiver-<product>`), since it holds the key.
+- **Wrong or expired key:** copy a fresh key from your Quiver workspace settings (or [Quiver's docs](https://quivergtm.dev/docs) if it has moved), then save it again in the Terminal app: `system/secret set quiver-<product>`. Run the `claude mcp add` line from [quiver.md](quiver.md#connect-hosted-quiver) again too (remove the old one first with `claude mcp remove quiver-<product>`), since it holds the key.
 - **No connection:** check your internet, then rerun.
 
 Then rerun the job: `FORCE=1 system/run-job <job> <product>`.

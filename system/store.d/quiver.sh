@@ -89,7 +89,7 @@ quiver_context() {
   local ctx
   ctx="$(qv_call "$1" get_context)" || exit 3
   printf '%s' "$ctx" | jq -e 'type == "object"' >/dev/null 2>&1 \
-    || qv_unreachable "get_context returned no context; finish onboarding at https://www.quivergtm.dev/"
+    || qv_unreachable "get_context returned no context; finish onboarding at https://quivergtm.dev"
   printf '%s' "$ctx" | jq -r '
     def field($name; v):
       if (v // "") == "" or v == [] then empty

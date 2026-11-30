@@ -183,11 +183,11 @@ check_product() {
     v="$(gtm_varname "$p")"
     url="$(gtm_product_var "$p" QUIVER_URL)"
     if [ -z "$url" ]; then
-      fix "$p uses hosted Quiver but has no workspace URL" "Add QUIVER_URL_$v=\"https://<your-workspace>.quivergtm.dev\" to os.conf (your workspace address from https://www.quivergtm.dev/)"
+      fix "$p uses hosted Quiver but has no workspace URL" "Add QUIVER_URL_$v=\"https://<your-workspace>.quivergtm.dev\" to os.conf (your workspace address from https://quivergtm.dev)"
       return
     fi
     if ! "$ROOT/system/secret" check "quiver-$p" >/dev/null 2>&1; then
-      fix "$p: Quiver API key is missing" "Sign up or sign in at https://www.quivergtm.dev/ and copy your workspace's Quiver API key, then $(secret_step "quiver-$p")"
+      fix "$p: Quiver API key is missing" "Sign up or sign in at https://quivergtm.dev and copy your workspace's Quiver API key, then $(secret_step "quiver-$p")"
       return
     fi
     ok "$p: Quiver API key found"

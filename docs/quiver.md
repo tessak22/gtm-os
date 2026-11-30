@@ -1,6 +1,6 @@
 # Hosted Quiver
 
-GTM OS runs every job with local files. Hosted Quiver, from [QuiverGTM.dev](https://www.quivergtm.dev/), is a hosted home for the same things: product context, competitors, research, the content calendar, tasks, and performance numbers. When a product is connected to a Quiver workspace, jobs read and save there instead of in `profile/` and `outputs/`.
+GTM OS runs every job with local files. Hosted Quiver, from [QuiverGTM.dev](https://quivergtm.dev), is a hosted home for the same things: product context, competitors, research, the content calendar, tasks, and performance numbers. When a product is connected to a Quiver workspace, jobs read and save there instead of in `profile/` and `outputs/`.
 
 This page lists what changes, feature by feature, and which job it affects. Then it shows how to connect.
 
@@ -73,9 +73,9 @@ This page lists what changes, feature by feature, and which job it affects. Then
 
 `/setup` does these steps for you. To connect a product later, type `/setup` and say "connect Quiver".
 
-1. Sign up at [https://www.quivergtm.dev/](https://www.quivergtm.dev/). It is self-serve.
+1. Sign up at [quivergtm.dev](https://quivergtm.dev). It is self-serve.
 2. Finish Quiver's onboarding. It builds your context and competitor list. If you already filled in `profile/`, paste those files into the onboarding.
-3. Copy your workspace URL (`https://<workspace>.quivergtm.dev`) and your Quiver API key. The key is in your Quiver workspace settings; if it has moved, check [Quiver's docs](https://www.quivergtm.dev/docs).
+3. Copy your workspace URL (`https://<workspace>.quivergtm.dev`) and your Quiver API key. The key is in your Quiver workspace settings; if it has moved, check [Quiver's docs](https://quivergtm.dev/docs).
 4. In `os.conf`, for each connected product (a hyphen in the product name becomes an underscore):
    ```
    QUIVER_acme_cloud="hosted"

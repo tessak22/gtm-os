@@ -2,7 +2,7 @@
 
 Step 2a of setup, when the person answers yes to hosted Quiver.
 
-1. If they do not have an account yet: send them to https://www.quivergtm.dev/ to sign up, and tell them to finish Quiver's onboarding there. Quiver's onboarding builds their product context and competitor list, so you will not interview them about those here. Wait until they say it is done.
+1. If they do not have an account yet: send them to https://quivergtm.dev to sign up, and tell them to finish Quiver's onboarding there. Quiver's onboarding builds their product context and competitor list, so you will not interview them about those here. Wait until they say it is done.
 2. Ask them to paste their workspace URL (it looks like `https://<workspace>.quivergtm.dev`).
 3. In `os.conf`, add for this product: `QUIVER_<p>="hosted"` and `QUIVER_URL_<p>="<workspace url>"` (with `<p>` the product name, hyphens as underscores).
 4. The Quiver API key. Tell them to copy their workspace's Quiver API key (`docs/quiver.md` shows where). Then have them open the Terminal app and paste one line, which you write out with the real folder path (get it with `pwd`):
