@@ -20,8 +20,8 @@ Handle failed jobs (skill field `system`) before showing anything else: see [fai
 
 Show the open items as a short list grouped by who acts, not the raw lines. Keep each item's number so "yes to 3" works. One line per item: the number, the question in plain words, `(recommend no)` only when the recommendation is no, and at most one link. Leave out empty groups. When `os.conf` lists more than one product, put a `### <product>` heading above each product's groups.
 
-- **You post:** drafts the person posts or sends themselves (`community-signals`, `social-pipeline`, `content-recycle`, `leadership-report`, `feedback-loop`).
-- **I do:** tasks and changes the agent carries out on a yes (`rival-intel`, `prospect-scan`, `event-brief`, `sponsorships`, `weekly-report`, `journey-audit`, `change-pipeline`, `kb-health`, `os-health`, `competitor-watch`, `checks`, `quiver-feedback`, and any job added later that files tasks).
+- **You post:** drafts the person posts or sends themselves (`community-signals`, `social-pipeline`, `content-recycle`, `leadership-report`, `feedback-loop`, `early-adopters`).
+- **I do:** tasks and changes the agent carries out on a yes (`rival-intel`, `prospect-scan`, `event-brief`, `sponsorships`, `weekly-report`, `journey-audit`, `competitor-deep-dive`, `change-pipeline`, `kb-health`, `os-health`, `competitor-watch`, `checks`, `quiver-feedback`, and any job added later that files tasks).
 - **Other:** everything else, including failed jobs that need the person.
 
 **Your open tasks.** After the decisions, run `system/store tasks <product>` for each product and show open tasks: overdue first, then due this week. One line each: title and due date. At most 10, then `and <N> more`. No numbers: these are not decisions. Leave the section out when there are none.
