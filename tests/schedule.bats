@@ -174,24 +174,26 @@ make_job() {
   [ ! -f "$GTM_LAUNCHD_DIR/dev.gtm-os.bad-job.plist" ]
 }
 
-@test "link-skills links enabled jobs and removes disabled" {
+@test "link-skills links every job, enabled or not, and removes links to removed ones" {
   set_conf ENABLED_JOBS "rival-intel kb-health"
   run system/schedule link-skills
   [ "$status" -eq 0 ]
   # Shared skills, by front matter name.
   [ "$(readlink .claude/skills/morning)" = "../../skills/morning" ]
   [ -f .claude/skills/morning/SKILL.md ]
-  # Enabled jobs; kb-health's job skill is named kb-health-job, so no clash with skills/kb-health.
+  # Jobs; kb-health's job skill is named kb-health-job, so no clash with skills/kb-health.
   [ "$(readlink .claude/skills/rival-intel)" = "../../jobs/rival-intel" ]
   [ "$(readlink .claude/skills/kb-health-job)" = "../../jobs/kb-health" ]
   [ "$(readlink .claude/skills/kb-health)" = "../../skills/kb-health" ]
-  # Not enabled, and not a skill folder.
-  [ ! -e .claude/skills/weekly-report ]
+  # Not enabled still links: the skill works on demand.
+  [ "$(readlink .claude/skills/weekly-report)" = "../../jobs/weekly-report" ]
+  # Not a skill folder.
   [ ! -e .claude/skills/THIRD-PARTY.md ]
   [ ! -e .claude/skills/THIRD-PARTY ]
   # A link of the person's own is left alone.
   ln -s /tmp .claude/skills/my-own
-  set_conf ENABLED_JOBS "kb-health weekly-report"
+  # A removed job's link goes.
+  rm -rf jobs/rival-intel
   run system/schedule link-skills
   [ "$status" -eq 0 ]
   [ ! -e .claude/skills/rival-intel ] && [ ! -L .claude/skills/rival-intel ]
@@ -201,6 +203,19 @@ make_job() {
   before="$(ls -l .claude/skills | sort)"
   system/schedule link-skills
   [ "$(ls -l .claude/skills | sort)" = "$before" ]
+}
+
+@test "the repo ships the skill links link-skills makes, so a fresh clone has them" {
+  [ -d "$REPO_SRC/.claude/skills" ]
+  cp -R "$REPO_SRC/.claude/skills" "$GTM_ROOT/.claude/skills"
+  run system/schedule link-skills --dry-run
+  [ "$status" -eq 0 ]
+  [ -z "$output" ] || { echo "out of date: $output"; return 1; }
+  # Every shipped link is relative and resolves to a SKILL.md.
+  for l in "$GTM_ROOT"/.claude/skills/*; do
+    case "$(readlink "$l")" in ../../skills/*|../../jobs/*) ;; *) echo "bad link $l"; return 1 ;; esac
+    [ -f "$l/SKILL.md" ] || { echo "dangling $l"; return 1; }
+  done
 }
 
 @test "link-skills dry run changes nothing" {

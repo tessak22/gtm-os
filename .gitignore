@@ -5,5 +5,3 @@ outputs/
 .DS_Store
 .env
 .env.*
-# Generated skill links (system/schedule link-skills)
-.claude/skills/

@@ -5,7 +5,7 @@
 #                                            PATH to state/runner-path, and run link-skills
 #   system/schedule list                     what is installed
 #   system/schedule remove [--dry-run]       remove every GTM OS schedule (nothing else)
-#   system/schedule link-skills [--dry-run]  .claude/skills/<name> links for shared skills and enabled jobs
+#   system/schedule link-skills [--dry-run]  .claude/skills/<name> links for shared skills and every job
 #   system/schedule pause [reason]           stop every job from running (schedules stay installed)
 #   system/schedule resume                   let jobs run again
 #
@@ -138,13 +138,16 @@ link_skills() {
     [ -f "$d/SKILL.md" ] || continue
     want_link "$(skill_name "$d/SKILL.md")" "../../skills/${d##*/}"
   done
-  for job in ${ENABLED_JOBS:-}; do
+  # Every job's skill, enabled or not: a job you have not scheduled still works on demand
+  # ("run the weekly report"), and the links match what the repo ships.
+  for d in "$ROOT"/jobs/*/; do
+    d="${d%/}"; job="${d##*/}"
     [[ "$job" =~ ^[a-z0-9-]+$ ]] || continue
-    [ -f "$ROOT/jobs/$job/SKILL.md" ] || continue
-    want_link "$(skill_name "$ROOT/jobs/$job/SKILL.md")" "../../jobs/$job"
+    [ -f "$d/SKILL.md" ] || continue
+    want_link "$(skill_name "$d/SKILL.md")" "../../jobs/$job"
   done
 
-  # Remove links into skills/ or jobs/ that are no longer wanted (disabled jobs, removed skills).
+  # Remove links into skills/ or jobs/ that are no longer wanted (removed skills and jobs).
   # Links of the person's own, pointing anywhere else, are left alone.
   for link in "$dir"/*; do
     [ -L "$link" ] || continue

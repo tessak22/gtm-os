@@ -188,9 +188,9 @@ skill_name() {
     NR > 1 && /^name:/ { v = $0; sub(/^name:[ \t]*/, "", v); gsub(/^["\047]|["\047][ \t]*$/, "", v); sub(/[ \t]+$/, "", v); print v; exit }' "$1" 2>/dev/null
 }
 
-# A fresh clone has no .claude/skills links (they are gitignored), so /setup and /morning would not
-# exist. When any expected link is missing, run system/schedule link-skills quietly and say so in
-# one line. Expected: every shared skill in skills/ and every enabled job with a SKILL.md.
+# The repo ships the .claude/skills links, so a fresh clone has them. If any expected link is
+# missing (a skill or job added locally, or links removed), run system/schedule link-skills quietly
+# and say so in one line. Expected: every shared skill in skills/ and every job with a SKILL.md.
 ensure_skill_links() {
   local root d f n missing=0 j
   root="$(gtm_root)"
@@ -202,7 +202,8 @@ ensure_skill_links() {
     [ -f "$root/.claude/skills/$n/SKILL.md" ] || { missing=1; break; }
   done
   if [ "$missing" = 0 ]; then
-    for j in ${ENABLED_JOBS:-}; do
+    for j in "$root"/jobs/*/; do
+      j="${j%/}"; j="${j##*/}"
       [[ "$j" =~ ^[a-z0-9-]+$ ]] && [ -f "$root/jobs/$j/SKILL.md" ] || continue
       n="$(skill_name "$root/jobs/$j/SKILL.md")"
       [ -n "$n" ] || continue

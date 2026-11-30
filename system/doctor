@@ -282,7 +282,7 @@ elif [ -n "$JOBS_OK" ]; then
   fi
 fi
 
-# Skill links: .claude/skills/<name> for every shared skill and every enabled job, where <name>
+# Skill links: .claude/skills/<name> for every shared skill and every job, where <name>
 # is the SKILL.md front matter name (the folder name when there is none), as link-skills makes them.
 skill_name() {
   local n
@@ -297,7 +297,8 @@ for d in "$ROOT"/skills/*/ ; do
   n="$(skill_name "$d")"
   [ -f "$ROOT/.claude/skills/$n/SKILL.md" ] || missing="$missing $n"
 done
-for j in $JOBS_OK; do
+for j in "$ROOT"/jobs/*/; do
+  j="${j%/}"; j="${j##*/}"
   [ -f "$ROOT/jobs/$j/SKILL.md" ] || continue
   n="$(skill_name "$ROOT/jobs/$j")"
   [ -f "$ROOT/.claude/skills/$n/SKILL.md" ] || missing="$missing $n"

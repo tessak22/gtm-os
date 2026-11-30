@@ -52,9 +52,9 @@ link_skills() {
     [ -f "$d/SKILL.md" ] || continue
     ln -sfn "../../skills/$(basename "$d")" "$GTM_ROOT/.claude/skills/$(basename "$d")"
   done
-  # shellcheck source=/dev/null
-  for j in $(. "$GTM_CONF"; echo "$ENABLED_JOBS"); do
-    ln -sfn "../../jobs/$j" "$GTM_ROOT/.claude/skills/$j"
+  for j in "$GTM_ROOT"/jobs/*/; do
+    [ -f "$j/SKILL.md" ] || continue
+    ln -sfn "../../jobs/$(basename "$j")" "$GTM_ROOT/.claude/skills/$(basename "$j")"
   done
 }
 

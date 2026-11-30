@@ -66,7 +66,7 @@ The key is not in your secret manager. Save it in the Terminal app: `system/secr
 
 ### `/setup`, `/morning`, or a job skill does not show up
 
-Claude Code finds skills through links in `.claude/skills/`. Starting Claude Code in the `gtm-os` folder makes any missing links. If a command is still missing, rebuild them, then restart Claude Code:
+Claude Code finds skills through links in `.claude/skills/`, which come with the repo. Starting Claude Code in the `gtm-os` folder makes any that are missing. If a command is still missing, rebuild them, then restart Claude Code:
 
 ```
 system/schedule link-skills

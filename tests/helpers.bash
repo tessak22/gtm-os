@@ -4,10 +4,12 @@
 REPO_SRC="$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)"
 
 # Copy the repo into a temp dir and point GTM OS at it.
+# The copy leaves out the shipped .claude/skills links, so each test starts with none and makes
+# its own (tests/schedule.bats checks the shipped links match link-skills).
 setup_repo() {
   export GTM_ROOT="$BATS_TEST_TMPDIR/repo"
   mkdir -p "$GTM_ROOT"
-  (cd "$REPO_SRC" && tar --exclude=./.git --exclude=./state --exclude=./outputs -cf - .) | (cd "$GTM_ROOT" && tar -xf -)
+  (cd "$REPO_SRC" && tar --exclude=./.git --exclude=./state --exclude=./outputs --exclude=./.claude/skills -cf - .) | (cd "$GTM_ROOT" && tar -xf -)
   export GTM_STATE_ROOT="$GTM_ROOT/state"
   mkdir -p "$GTM_STATE_ROOT"
   export GTM_CONF="$GTM_ROOT/os.conf"
