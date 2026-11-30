@@ -12,9 +12,12 @@ Your only write is saving the report through the store (same-day rerun replaces 
 Never email, message, or contact anyone, and never spend. \
 Finish by printing the Decisions block (exact pipe format) as the last thing, or the one-line silent output."
 
-# Reads stay inside the repo: skills, this job, the profile, knowledge (known relationships), outputs (prior reports, tasks), and memory (exclusions).
+# Reads stay inside what the skill uses: skills, this job, the profile, knowledge (known relationships),
+# memory (people to exclude), and prior reports; tasks come from system/store tasks. Web fetch stays open:
+# creators and newsletters are found during the run.
 ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/sponsorships/**)" "Read(profile/**)"
-  "Read(knowledge/**)" "Read(outputs/**)" "Read(memory/**)" "Glob(./**)" "Grep(./**)"
+  "Read(knowledge/**)" "Read(memory/**)" "Read(outputs/reports/**)" "Glob(./**)"
+  "Grep(skills/**)" "Grep(jobs/sponsorships/**)" "Grep(profile/**)" "Grep(knowledge/**)" "Grep(memory/**)" "Grep(outputs/reports/**)"
   "Bash(date *)" "Bash(system/store *)"
   "WebSearch" "WebFetch")
 

@@ -45,7 +45,7 @@ In sessions you run yourself, Claude can use any connected server; these setting
 
 | Job | Optional connectors | Setting |
 |---|---|---|
-| competitor-watch | Tabstack extraction | `EXTRACT_BACKEND="tabstack"` |
+| competitor-watch | An extraction API | `EXTRACT_BACKEND="api"` |
 | rival-intel | MentionDrop, Product Hunt | `CONNECTORS` |
 | community-signals | MentionDrop, Product Hunt | `CONNECTORS` |
 | prospect-scan | MentionDrop, a CRM | `CONNECTORS`, `CRM_TOOLS` |
@@ -105,18 +105,19 @@ Any CRM with an MCP server (Attio, HubSpot, Airtable, and others).
 - **Connect Linear:** `claude mcp add --transport http linear https://mcp.linear.app/mcp`, sign in with `/mcp`.
 - **Connect GitHub:** `gh auth login` in the Terminal app. Jobs use `gh` for read-only searches; the feedback loop uses it to open issues and, after your yes, to reply.
 
-### Tabstack extraction for competitor-watch
+### An extraction API for competitor-watch
 
-By default `competitor-watch` reads each competitor page with the built-in web fetch and fills in the schema for its page type. The Tabstack API takes the same JSON schemas (`jobs/competitor-watch/schemas/`) and returns the fields directly, which gives steadier results on pages that need JavaScript.
+By default `competitor-watch` reads each competitor page with the built-in web fetch and fills in the schema for its page type. If you use a web extraction API that takes a URL and a JSON schema and returns matching JSON, the job can call it instead, which gives steadier results on pages that need JavaScript. The job sends `{"url": ..., "json_schema": ...}` as a POST with `Authorization: Bearer <key>`, using the schemas in `jobs/competitor-watch/schemas/`.
 
-1. Get an API key from Tabstack.
+1. Get an API key from your extraction provider.
 2. Save it. In the Terminal app, from your `gtm-os` folder:
    ```
-   system/secret set tabstack-api-key
+   system/secret set extract-api-key
    ```
 3. In `os.conf`:
    ```
-   EXTRACT_BACKEND="tabstack"
+   EXTRACT_BACKEND="api"
+   EXTRACT_API_URL="<your provider's extract endpoint>"
    ```
 4. Run `system/doctor`, then `FORCE=1 system/run-job competitor-watch`.
 
@@ -140,7 +141,7 @@ GTM OS ships only what its author wrote. Other people's work is linked. `skills/
 - **vbf-messaging** (Value, Benefit, Feature messaging): from Emma Stratton's book *Make It Punchy* and her studio [Punchy](https://www.punchy.co/). Write your own skill from your copy of the book.
 - **The Elements of Style, full text:** William Strunk Jr.'s 1918 text is public domain at [Project Gutenberg](https://www.gutenberg.org/ebooks/37134). Save it as `skills/writing-clearly-and-concisely/elements-of-style.md` to keep it next to the skill.
 - **blog-author full framework pools:** the shipped pools are shorter, written fresh. If you buy the "Your Content Agent" framework from its seller, replace the matching files in `skills/blog-author/` with your licensed copies, keeping the file names.
-- **trace enrichment scripts:** `trace` uses the built-in web tools. To add paid enrichment, connect a provider you already use (for example Hunter for email verification) as an MCP server and tell `trace` to use it.
+- **Deeper enrichment for `trace`:** `trace` uses the built-in web tools and the GitHub CLI. For a fuller waterfall with optional paid layers, use [Dev Trace](https://github.com/built-for-devs/dev-trace-skill) (open source, MIT; Node CLI and Claude Code skill, with a [Python version](https://github.com/built-for-devs/dev-trace)), which the `trace` skill is based on. Or connect an enrichment provider you already use (for example Hunter for email verification) as an MCP server and tell `trace` to use it.
 
 ## Optional pack: feedback loop
 

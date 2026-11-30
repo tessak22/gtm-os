@@ -182,11 +182,48 @@ section_summary() {
   echo "  ($when) $(clip 500 "$body")"
 }
 
+# The front matter name: of a SKILL.md (empty when there is none), as system/schedule reads it.
+skill_name() {
+  awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit }
+    NR > 1 && /^name:/ { v = $0; sub(/^name:[ \t]*/, "", v); gsub(/^["\047]|["\047][ \t]*$/, "", v); sub(/[ \t]+$/, "", v); print v; exit }' "$1" 2>/dev/null
+}
+
+# A fresh clone has no .claude/skills links (they are gitignored), so /setup and /morning would not
+# exist. When any expected link is missing, run system/schedule link-skills quietly and say so in
+# one line. Expected: every shared skill in skills/ and every enabled job with a SKILL.md.
+ensure_skill_links() {
+  local root d f n missing=0 j
+  root="$(gtm_root)"
+  for d in "$root"/skills/*/; do
+    f="${d%/}/SKILL.md"
+    [ -f "$f" ] || continue
+    n="$(skill_name "$f")"
+    [ -n "$n" ] || continue
+    [ -f "$root/.claude/skills/$n/SKILL.md" ] || { missing=1; break; }
+  done
+  if [ "$missing" = 0 ]; then
+    for j in ${ENABLED_JOBS:-}; do
+      [[ "$j" =~ ^[a-z0-9-]+$ ]] && [ -f "$root/jobs/$j/SKILL.md" ] || continue
+      n="$(skill_name "$root/jobs/$j/SKILL.md")"
+      [ -n "$n" ] || continue
+      [ -f "$root/.claude/skills/$n/SKILL.md" ] || { missing=1; break; }
+    done
+  fi
+  [ "$missing" = 1 ] || return 0
+  [ -x "$HERE/schedule" ] || return 0
+  if run_capped 10 "$HERE/schedule" link-skills >/dev/null; then
+    echo "Linked the GTM OS skills for Claude Code (/setup, /morning). If a command is missing, start a new session."
+    echo
+  fi
+  return 0
+}
+
 main() {
   if ! gtm_load_conf 2>/dev/null; then
     echo "GTM OS: os.conf is missing or invalid. Run system/doctor for the fix."
     return 0
   fi
+  ensure_skill_links
   echo "## GTM OS: state of work, $(date '+%Y-%m-%d %H:%M')"
   echo "Open by giving a short brief that leads with what needs attention (state-of-work skill)."
   echo

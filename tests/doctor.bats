@@ -94,6 +94,13 @@ path_without() {
   echo "$output" | grep -E '^fix .*jq' | grep -qiE 'install jq: (brew|sudo apt-get) install jq'
 }
 
+@test "missing sqlite3 on Linux names the sqlite3 package" {
+  fake_bin uname 'echo Linux'
+  PATH="$(path_without sqlite3)" run "$DOC"
+  [ "$status" -eq 1 ]
+  echo "$output" | grep -E '^fix .*sqlite3' | grep -q 'sudo apt-get install sqlite3$'
+}
+
 @test "missing gh is only a warning" {
   rm -f "$BATS_TEST_TMPDIR/bin/gh"
   PATH="$(path_without gh)" run "$DOC"
@@ -135,12 +142,28 @@ path_without() {
   set_conf QUIVER_my_product hosted
   set_conf QUIVER_URL_my_product "https://acme.quivergtm.dev"
   set_conf SECRET_CMD ""
+  fake_bin uname 'echo Darwin'
   fake_bin security 'exit 44'
   run "$DOC"
   [ "$status" -eq 1 ]
-  line="$(echo "$output" | grep -E '^fix .*Quiver token')"
+  line="$(echo "$output" | grep -E '^fix .*Quiver API key')"
   [[ "$line" == *"quivergtm.dev"* ]]
   [[ "$line" == *"system/secret set quiver-my-product"* ]]
+  [[ "$line" == *"macOS Keychain"* ]]
+}
+
+@test "off macOS with no SECRET_CMD, the secret hint says to set SECRET_CMD" {
+  set_conf QUIVER_my_product hosted
+  set_conf QUIVER_URL_my_product "https://acme.quivergtm.dev"
+  set_conf SECRET_CMD ""
+  fake_bin uname 'echo Linux'
+  fake_bin security 'printf should-not-be-used'
+  run "$DOC"
+  [ "$status" -eq 1 ]
+  line="$(echo "$output" | grep -E '^fix .*Quiver API key')"
+  [[ "$line" == *"set SECRET_CMD in os.conf"* ]]
+  [[ "$line" == *"docs/setup.md#secrets"* ]]
+  [[ "$line" != *"Keychain"* ]]
 }
 
 @test "quiver MCP server not registered is a warning" {
@@ -161,7 +184,7 @@ path_without() {
   set_conf SECRET_CMD 'false'
   run "$DOC"
   [ "$status" -eq 1 ]
-  echo "$output" | grep -E '^fix .*Quiver token' | grep -q 'item named quiver-my-product'
+  echo "$output" | grep -E '^fix .*Quiver API key' | grep -q 'item named quiver-my-product'
 }
 
 @test "secret named by an enabled job is checked" {
@@ -194,12 +217,26 @@ path_without() {
   [ "$(echo "$output" | grep -E '^fix .*not scheduled' | grep -c 'rival-intel')" = 0 ]
 }
 
+@test "enabled jobs with no GTM OS schedule installed at all is a warning, not a fix" {
+  # shellcheck disable=SC2016 # literal script text
+  printf '#!/usr/bin/env bash\n[ "$1" = list ] && echo "No GTM OS schedules installed (launchd). Turn them on with: system/schedule install"\nexit 0\n' > "$GTM_ROOT/system/schedule"
+  run "$DOC"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -E '^warn .*not scheduled' | grep 'rival-intel' | grep 'weekly-report' | grep -q 'system/schedule install'
+  [ "$(echo "$output" | grep -cE '^fix .*not scheduled')" = 0 ]
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$GTM_ROOT/system/schedule"
+  run "$DOC"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -qE '^warn .*not scheduled'
+}
+
 @test "missing skill link is a fix" {
   rm "$GTM_ROOT/.claude/skills/weekly-report"
   [ ! -e "$GTM_ROOT/.claude/skills/weekly-report" ]
   run "$DOC"
   [ "$status" -eq 1 ]
   echo "$output" | grep -E '^fix .*skill' | grep -q 'system/schedule link-skills'
+  echo "$output" | grep -E '^fix .*skill' | grep -q 'new Claude Code session'
 }
 
 @test "skill links follow the SKILL.md front matter name" {

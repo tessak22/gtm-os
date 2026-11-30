@@ -295,6 +295,54 @@ EOF
   [[ "$output" == *"open | quiver-feedback | File this Quiver issue: Context comes back empty?"* ]]
 }
 
+@test "--queue writes the exact scrubbed issue text and points the decision's evidence at it" {
+  set_conf QUIVER_URL "https://secretco.quivergtm.dev"
+  add_section "Context comes back empty" bug context "Called get_context from $HOMEPATH with key $SK at https://secretco.quivergtm.dev/api/mcp"
+  run "$QF" pending --queue
+  [ "$status" -eq 0 ]
+  ev="$(printf '%s\n' "$output" | sed -n 's/.*| evidence: \([^ ]*\) |.*/\1/p')"
+  [[ "$ev" == state/quiver-feedback/context-comes-back-empty-*.md ]]
+  f="$GTM_ROOT/$ev"
+  [ -f "$f" ]
+  grep -q "Title: Context comes back empty" "$f"
+  grep -q "### What happened" "$f"
+  grep -q "Filed from GTM OS" "$f"
+  grep -q "public repo built-for-devs/quiver" "$f"
+  absent -F "$SK" "$f"
+  absent "someone" "$f"
+  absent "secretco" "$f"
+  grep -qF "https://[workspace]/api/mcp" "$f"
+  # The preview is the same body file --only sends.
+  sed -n '/^### What happened/,/^Filed from GTM OS/p' "$f" > "$BATS_TEST_TMPDIR/preview-body"
+  run "$QF" file --only "Context comes back empty"
+  [ "$status" -eq 0 ]
+  sed -n '/^### What happened/,/^Filed from GTM OS/p' "$GHDIR/create.md" > "$BATS_TEST_TMPDIR/sent-body"
+  cmp "$BATS_TEST_TMPDIR/preview-body" "$BATS_TEST_TMPDIR/sent-body"
+  # The inbox line carries the same evidence.
+  grep -qF "evidence: $ev |" "$GTM_STATE_ROOT"/decisions/inbox/*quiver-feedback-all.md
+}
+
+@test "product and company names become [product], but Quiver stays" {
+  set_conf PRODUCTS "acme-cloud widgetly"
+  mkdir -p "$GTM_ROOT/profile/acme-cloud" "$GTM_ROOT/profile/widgetly"
+  printf -- '---\ncompany: Initech Labs\n---\n# Acme Cloud\n\n## One-liner\nHosting.\n' > "$GTM_ROOT/profile/acme-cloud/product.md"
+  printf '# Quiver Helper\n\nA tool.\n' > "$GTM_ROOT/profile/widgetly/product.md"
+  add_section "Acme Cloud context missing in Quiver" bug context "Quiver get_context for acme-cloud and Widgetly (Initech Labs, ACME CLOUD) returned nothing. Quiver Helper too. acmecloudy stays."
+  run "$QF" file
+  [ "$status" -eq 0 ]
+  b="$(cat "$GHDIR/create.md")"
+  t="$(grep -- '--title' "$GHLOG" | head -n 1)"
+  [[ "$b" != *"acme-cloud"* ]]
+  [[ "$b" != *"Widgetly"* ]]
+  [[ "$b" != *"Initech"* ]]
+  [[ "$b" != *"ACME CLOUD"* ]]
+  [[ "$t" != *"Acme Cloud"* ]]
+  [[ "$t" == *"[product] context missing in Quiver"* ]]
+  [[ "$b" == *"Quiver get_context for [product] and [product] ([product], [product])"* ]]
+  [[ "$b" == *"Quiver Helper too"* ]]     # a name holding "Quiver" is left alone
+  [[ "$b" == *"acmecloudy stays"* ]]      # whole words only
+}
+
 @test "off: the hook, pending, and drafts do nothing" {
   set_conf QUIVER_FEEDBACK off
   add_section "Context comes back empty" bug context

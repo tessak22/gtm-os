@@ -2,6 +2,7 @@
 # system/run-job and system/lib/lock.sh
 
 load helpers
+bats_require_minimum_version 1.5.0
 
 FAKE="$REPO_SRC/tests/fixtures/fake-claude"
 MOCK="$REPO_SRC/tests/fixtures/quiver-mock.sh"
@@ -163,7 +164,9 @@ inbox_count() { # inbox_count <glob suffix>
   grep -qx 'Write(knowledge/inbox/\*\*)' "$FAKE_CLAUDE_ARGV"
   grep -qx 'Bash(system/store \*)' "$FAKE_CLAUDE_ARGV"
   grep -qx 'Bash(date \*)' "$FAKE_CLAUDE_ARGV"
-  ! grep -q '^mcp__quiver' "$FAKE_CLAUDE_ARGV"
+  run ! grep -q '^mcp__quiver' "$FAKE_CLAUDE_ARGV"
+  # Notes and memory files are read only where the job itself allows it.
+  run ! grep -qxE 'Read\((knowledge|memory)/\*\*\)' "$FAKE_CLAUDE_ARGV"
 }
 
 @test "quiver tools added only in quiver mode" {
@@ -547,6 +550,40 @@ EOF
   make_job fake-job
   run system/run-job fake-job my-product
   grep -q '^GTM OS: fake-job (my-product) failed: harness exited 1$' "$BATS_TEST_TMPDIR/notes"
+}
+
+# example_notify <word>: the NOTIFY_CMD example line from os.conf that contains <word>, uncommented.
+example_notify() { grep -E "^#[[:space:]]+NOTIFY_CMD=.*$1" "$REPO_SRC/os.conf" | head -n 1 | sed -E 's/^#[[:space:]]+//'; }
+
+@test "the os.conf ntfy example sends the message as curl's -d value" {
+  line="$(example_notify ntfy.sh)"
+  [ -n "$line" ]
+  printf '%s\n' "$line" | sed 's|<your-topic>|my-topic|' >> "$GTM_CONF"
+  # shellcheck disable=SC2016 # literal script text
+  fake_bin curl 'for a in "$@"; do printf "%s\n" "$a"; done > "$BATS_TEST_TMPDIR/curl.argv"'
+  export FAKE_CLAUDE_EXIT=1
+  make_job fake-job
+  run system/run-job fake-job my-product
+  [ "$(tail -n 2 "$BATS_TEST_TMPDIR/curl.argv" | head -n 1)" = "-d" ]
+  [ "$(tail -n 1 "$BATS_TEST_TMPDIR/curl.argv")" = "GTM OS: fake-job (my-product) failed: harness exited 1" ]
+  grep -qx 'https://ntfy.sh/my-topic' "$BATS_TEST_TMPDIR/curl.argv"
+}
+
+@test "the os.conf osascript example passes the message as one run argument" {
+  line="$(example_notify osascript)"
+  [ -n "$line" ]
+  printf '%s\n' "$line" >> "$GTM_CONF"
+  # shellcheck disable=SC2016 # literal script text
+  fake_bin osascript 'for a in "$@"; do printf "%s\n" "$a"; done > "$BATS_TEST_TMPDIR/osa.argv"'
+  export FAKE_CLAUDE_EXIT=1
+  make_job fake-job
+  run system/run-job fake-job my-product
+  cat "$BATS_TEST_TMPDIR/osa.argv"
+  [ "$(sed -n 2p "$BATS_TEST_TMPDIR/osa.argv")" = "on run a" ]
+  [ "$(sed -n 4p "$BATS_TEST_TMPDIR/osa.argv")" = 'display notification (item 1 of a) with title "GTM OS"' ]
+  [ "$(sed -n 6p "$BATS_TEST_TMPDIR/osa.argv")" = "end run" ]
+  [ "$(sed -n 7p "$BATS_TEST_TMPDIR/osa.argv")" = "GTM OS: fake-job (my-product) failed: harness exited 1" ]
+  [ "$(wc -l < "$BATS_TEST_TMPDIR/osa.argv" | tr -d ' ')" = 7 ]
 }
 
 @test "harness runs as a hook child so project hooks stay quiet" {

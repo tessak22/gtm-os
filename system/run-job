@@ -10,7 +10,9 @@
 #   PROMPT         the headless prompt
 #   ALLOWED_TOOLS  bash array passed to --allowedTools; the runner adds the store tools (below)
 #   PRE            optional function; its output is appended to the prompt as facts
-#   POST           optional function; runs after a successful run, once its decisions are saved
+#   POST           optional function; runs after a successful run, once its decisions are saved. REPORTS
+#                  (local report paths written by this run) and ARTIFACTS (Quiver artifact links in the
+#                  output) are set by then, one per line, empty when nothing was saved
 #   NEEDS_SECRETS  optional array of secret handles that must resolve (system/secret check) first
 #   JOB_TIMEOUT    optional seconds before the run is killed with its whole process tree (default 3600)
 #   FAIL_HINT      optional text added to a failure decision before the rerun suggestion
@@ -23,8 +25,9 @@
 # failure decision that names the fix.
 #
 # Store tools added to ALLOWED_TOOLS by the product's store mode:
-#   files:  Read/Write/Edit(outputs/**), Read(profile/**), Read(knowledge/**), Write(knowledge/inbox/**),
-#           Read(memory/**), Bash(system/memory *), Bash(system/store *)
+#   files:  Read/Write/Edit(outputs/**), Read(profile/**), Write(knowledge/inbox/**),
+#           Bash(system/memory *), Bash(system/store *). Reads of knowledge/ and memory/ come only
+#           from the job's own ALLOWED_TOOLS.
 #   quiver: mcp__quiver-<product>__<tool> for each tool in system/store.d/quiver-tools.txt, and
 #           Bash(system/memory *). The harness must have the product's hosted Quiver MCP server
 #           registered under the name "quiver-<product>" (setup does this), for example quiver-acme-cloud.
@@ -520,8 +523,10 @@ if [ "$NO_SESSION" != 1 ]; then
     done < "$ROOT/system/store.d/quiver-tools.txt"
     ALLOWED_TOOLS+=("Bash(system/memory *)")
   else
-    ALLOWED_TOOLS+=("Read(outputs/**)" "Write(outputs/**)" "Edit(outputs/**)" "Read(profile/**)" "Read(knowledge/**)"
-      "Write(knowledge/inbox/**)" "Read(memory/**)" "Bash(system/memory *)" "Bash(system/store *)")
+    # Reading knowledge/ and memory/ is not added here: each job's ALLOWED_TOOLS names the parts it
+    # reads, so a job that fetches outside pages does not also read every note.
+    ALLOWED_TOOLS+=("Read(outputs/**)" "Write(outputs/**)" "Edit(outputs/**)" "Read(profile/**)"
+      "Write(knowledge/inbox/**)" "Bash(system/memory *)" "Bash(system/store *)")
   fi
 
   # Standing brief for unattended runs (system/lib/job-brief.md), then the job's own task.
@@ -683,21 +688,26 @@ if [ -n "$DECISIONS" ]; then
   [ "$(gtm_conf NOTIFY_ON failures)" = decisions ] && notify "GTM OS: $JOB ($PRODUCT) left $(printf '%s\n' "$DECISIONS" | grep -c '^- D') decision(s) for /morning"
 fi
 
-# POST runs after the decisions are saved, so a POST failure never loses them.
+# Reports saved by this run: local files written since the run started, or Quiver artifact links
+# in the output.
+saved_reports() {
+  [ -d "$ROOT/outputs/reports" ] || return 0
+  find "$ROOT/outputs/reports" -type f -name "$JOB-$PRODUCT-*.md" -newer "$STAMP" 2>/dev/null | LC_ALL=C sort
+}
+REPORTS="$(saved_reports)"
+ARTIFACTS="$(grep -oE 'https?://[^][ )|>"'\''`]+/artifacts/[A-Za-z0-9_-]+' "$OUT" 2>/dev/null | sort -u)"
+
+# POST runs after the decisions are saved, so a POST failure never loses them. It can read REPORTS
+# and ARTIFACTS (above) to act only when this run saved something.
 if declare -F POST >/dev/null; then
   if ! POST >> "$LOG" 2>&1; then
     fail_decision "POST step failed after a successful run"
     finish 1
   fi
+  REPORTS="$(saved_reports)"   # POST may save one too
 fi
 
-# Reports saved by this run: local files written since the run started, or Quiver artifact links
-# in the output.
-REPORTS=""
-if [ -d "$ROOT/outputs/reports" ]; then
-  REPORTS="$(find "$ROOT/outputs/reports" -type f -name "$JOB-$PRODUCT-*.md" -newer "$STAMP" 2>/dev/null | LC_ALL=C sort)"
-fi
-ARTIFACTS="$(grep -oE 'https?://[^][ )|>"'\''`]+/artifacts/[A-Za-z0-9_-]+' "$OUT" 2>/dev/null | sort -u)"
+# Record each saved report in memory.
 while IFS= read -r r; do
   [ -n "$r" ] || continue
   mem add --kind report --source job --product "$PRODUCT" --job "$JOB" --links "$r" \

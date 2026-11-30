@@ -5,7 +5,7 @@
 # Sourced by system/run-job from the repo root, with GTM_PRODUCT, GTM_STORE_MODE, and GTM_RUN_DATE exported.
 # Files mode: published pieces are outputs/drafts/*.md with front matter "published: true" and publish_date
 # (optional slug, url, score). Raised stages live in state/content-recycle/<product>.tsv, written by POST only
-# after the session succeeds, so a failed run raises them again next week. Nothing due: no session, one line.
+# after the session succeeds and saves a report, so a failed or empty run raises them again next week. Nothing due: no session, one line.
 # Quiver mode: the session lists published content itself and reads prior content-recycle reports for stages.
 # Writes: one saved report through the store; state/content-recycle/<product>.tsv (POST, files mode).
 
@@ -106,9 +106,12 @@ for the recycle items in the facts. Product: $CR_PRODUCT. Drafts only: never pos
 is saving this report through the store (a same-day rerun replaces it). Edit no other files. Finish by printing the \
 Decisions block (exact pipe format) as the last thing, or the one-line silent output."
 
-  # Reads stay inside the repo: skills, this job, the profile, outputs (drafts, prior reports), memory.
-  ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/content-recycle/**)" "Read(profile/**)" "Read(outputs/**)"
-    "Read(memory/**)" "Glob(./**)" "Grep(./**)" "Bash(date *)" "Bash(system/store *)" "WebFetch")
+  # Reads stay inside what the skill uses: skills, this job, the profile, drafts, and prior reports.
+  # Web fetch stays open: it reads the person's own published piece when the body is missing.
+  ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/content-recycle/**)" "Read(profile/**)"
+    "Read(outputs/drafts/**)" "Read(outputs/reports/**)" "Glob(./**)"
+    "Grep(skills/**)" "Grep(jobs/content-recycle/**)" "Grep(profile/**)" "Grep(outputs/drafts/**)" "Grep(outputs/reports/**)"
+    "Bash(date *)" "Bash(system/store *)" "WebFetch")
 
   PRE() {
     echo "Run date: $CR_DATE. Product: $CR_PRODUCT. Store: $CR_MODE."
@@ -124,7 +127,13 @@ Decisions block (exact pipe format) as the last thing, or the one-line silent ou
 
   if [ "$CR_MODE" = files ]; then
     # Record the raised stages only after the session succeeded.
+    # Record the raised stages only when this run saved a report or artifact (REPORTS and ARTIFACTS
+    # come from system/run-job). A session that ended silent or saved nothing raises them again next week.
     POST() {
+      if [ -z "${REPORTS:-}${ARTIFACTS:-}" ]; then
+        echo "content-recycle $CR_PRODUCT: no report or artifact saved; stages not recorded."
+        return 0
+      fi
       mkdir -p "$(dirname "$CR_STATE")"
       printf '%s\n' "$CR_DUE" | awk -F'\t' -v d="$CR_DATE" 'NF >= 5 { printf "%s\t%s\t%s\t%s\n", $3, $4, $5, d }' >> "$CR_STATE"
     }

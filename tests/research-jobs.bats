@@ -63,6 +63,87 @@ source_job() {
   done
 }
 
+# ri_pre [extra env...]: rival-intel's PRE in files mode with competitor-watch enabled and short timings.
+ri_pre() {
+  env ENABLED_JOBS="competitor-watch rival-intel" GTM_STATE_ROOT="$GTM_STATE_ROOT" \
+    GTM_PRODUCT=acme-api GTM_STORE_MODE=files GTM_RUN_DATE=2026-03-10 \
+    GTM_RI_WAIT_SECONDS=3 GTM_RI_POLL_SECONDS=1 GTM_RI_GRACE_SECONDS=1 "$@" \
+    bash -c 'set -eu; cd "$GTM_ROOT"; . jobs/rival-intel/job.sh; PRE'
+}
+
+@test "rival-intel does not wait when competitor-watch already finished today" {
+  mkdir -p "$GTM_STATE_ROOT/runs/competitor-watch/acme-api"
+  touch "$GTM_STATE_ROOT/runs/competitor-watch/acme-api/2026-03-10.done"
+  start=$(date +%s)
+  run ri_pre
+  [ "$status" -eq 0 ]
+  [ $(( $(date +%s) - start )) -lt 2 ]
+  [ "$(echo "$output" | grep -c 'competitor-watch')" -ge 1 ]
+  echo "$output" | grep -qx "competitor-watch finished today (2026-03-10): today's changes are included."
+}
+
+@test "rival-intel waits while competitor-watch holds its run lock, then includes today's changes" {
+  mkdir -p "$GTM_STATE_ROOT/locks" "$GTM_STATE_ROOT/runs/competitor-watch/acme-api"
+  sleep 30 & holder=$!
+  echo "$holder $(date +%s)" > "$GTM_STATE_ROOT/locks/competitor-watch.acme-api.lock"
+  ( sleep 2; touch "$GTM_STATE_ROOT/runs/competitor-watch/acme-api/2026-03-10.done"; rm -f "$GTM_STATE_ROOT/locks/competitor-watch.acme-api.lock" ) &
+  run ri_pre GTM_RI_WAIT_SECONDS=10
+  kill "$holder" 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -qx "competitor-watch finished today (2026-03-10): today's changes are included."
+}
+
+@test "rival-intel stops waiting after the configured time and says changes are not included" {
+  mkdir -p "$GTM_STATE_ROOT/locks"
+  sleep 30 & holder=$!
+  echo "$holder $(date +%s)" > "$GTM_STATE_ROOT/locks/competitor-watch.acme-api.lock"
+  start=$(date +%s)
+  run ri_pre
+  kill "$holder" 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  el=$(( $(date +%s) - start ))
+  [ "$el" -ge 3 ]
+  [ "$el" -lt 8 ]
+  [ "$(echo "$output" | grep -c '^competitor-watch ')" = 1 ]
+  echo "$output" | grep -q "^competitor-watch was still running after waiting 3 second(s).*today's changes are not included"
+}
+
+@test "rival-intel goes on after a short grace when competitor-watch has not started" {
+  start=$(date +%s)
+  run ri_pre
+  [ "$status" -eq 0 ]
+  [ $(( $(date +%s) - start )) -lt 4 ]
+  echo "$output" | grep -q "^competitor-watch has not run today (2026-03-10): today's changes are not included"
+}
+
+@test "rival-intel stops waiting when competitor-watch ends without finishing" {
+  mkdir -p "$GTM_STATE_ROOT/locks"
+  sleep 30 & holder=$!
+  echo "$holder $(date +%s)" > "$GTM_STATE_ROOT/locks/competitor-watch.acme-api.lock"
+  ( sleep 1; rm -f "$GTM_STATE_ROOT/locks/competitor-watch.acme-api.lock" ) &
+  run ri_pre GTM_RI_WAIT_SECONDS=20
+  kill "$holder" 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q "^competitor-watch ended today without finishing.*not included"
+}
+
+@test "rival-intel does not wait when competitor-watch is off, in Quiver mode, or with a 0 wait" {
+  mkdir -p "$GTM_STATE_ROOT/locks"
+  sleep 30 & holder=$!
+  echo "$holder $(date +%s)" > "$GTM_STATE_ROOT/locks/competitor-watch.acme-api.lock"
+  start=$(date +%s)
+  run ri_pre ENABLED_JOBS="rival-intel"
+  [[ "$output" != *"competitor-watch finished"* ]]
+  [[ "$output" != *"still running"* ]]
+  run env ENABLED_JOBS="competitor-watch rival-intel" GTM_STATE_ROOT="$GTM_STATE_ROOT" GTM_PRODUCT=acme-api GTM_STORE_MODE=quiver GTM_RUN_DATE=2026-03-10 \
+    bash -c 'cd "$GTM_ROOT"; . jobs/rival-intel/job.sh; PRE'
+  [[ "$output" != *"still running"* ]]
+  run ri_pre GTM_RI_WAIT_SECONDS= RIVAL_INTEL_WAIT_MINUTES=0
+  kill "$holder" 2>/dev/null || true
+  echo "$output" | grep -q "^competitor-watch was still running after waiting 0 second(s)"
+  [ $(( $(date +%s) - start )) -lt 3 ]
+}
+
 @test "rival-intel runs weekly mode on Mondays only" {
   export CHECK='echo "$PROMPT"'
   run source_job rival-intel 2026-03-09

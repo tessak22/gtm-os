@@ -2,7 +2,7 @@
 
 Scheduled runs get the facts from the job's `PRE`. Interactive runs: run `system/doctor` and read the same sources yourself. The sections:
 
-1. **Doctor.** Every `fix` and `warn` line from `system/doctor`: missing tools, an invalid `os.conf`, profile files not filled in, a Quiver token missing or rejected, schedules out of step with `ENABLED_JOBS`, skill links stale, a heavy schedule.
+1. **Doctor.** Every `fix` and `warn` line from `system/doctor`: missing tools, an invalid `os.conf`, profile files not filled in, a Quiver API key missing or rejected, schedules out of step with `ENABLED_JOBS`, skill links stale, a heavy schedule.
 2. **Runs.** Recent run records from memory (`system/memory recent --kind run`): job, product, exit, decision count, log path.
 3. **Failure items.** Failure decisions (skill `system`) and output-check failures (skill `checks`) in the last 14 days of decision day files, counted by job and reason.
 4. **Check-failure trend.** Per job, output-check failures in the last 7 days against the 7 before. `UP` means more failures this week; `CHANGED` means the job folder changed since the last os-health run.

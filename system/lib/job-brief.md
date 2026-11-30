@@ -5,7 +5,7 @@ Environment: nobody is watching this session and nobody will answer a question. 
 Map of what you can use:
 - Product context: `system/store context <product>` (local profile files, or hosted Quiver when it is on).
 - This job's instructions: its skill (named in the task below) and `skills/job-conventions/SKILL.md`, which every job follows.
-- Knowledge: `knowledge/index.md` first, then the notes it points to. Past work: `system/memory search <words>`.
+- Knowledge, when this job's tools allow reading it: `knowledge/index.md` first, then the notes it points to. Past work: `system/memory search <words>`.
 - Saving: `system/store save-report` and `system/store add-task`. Nothing else leaves this machine.
 - The facts below were gathered by a script before you started. Trust them over your own guesses and do not re-fetch them.
 

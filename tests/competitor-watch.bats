@@ -152,10 +152,7 @@ stage() { # stage <slug> <type> <fixture>
 }
 
 @test "API backend extracts in PRE and never prints the key" {
-  # The backend name is allowlisted only under jobs/competitor-watch/, so read it from job.sh.
-  EXTRACT_BACKEND="$(sed -n 's/^if \[ "\$CW_BACKEND" = \([a-z]*\) \]; then$/\1/p' "$JOB/job.sh" | head -1)"
-  [ -n "$EXTRACT_BACKEND" ]
-  export EXTRACT_BACKEND
+  export EXTRACT_BACKEND=api EXTRACT_API_URL="https://extract.example.test/v1/extract"
   printf '#!/usr/bin/env bash\necho "secret-key-123"\n' > system/secret
   chmod +x system/secret
   fake_bin curl '

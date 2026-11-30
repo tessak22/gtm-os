@@ -13,9 +13,11 @@ Your only write is saving the report through the store (same-day rerun replaces 
 Never register, submit, buy, or contact anyone. \
 Finish by printing the Decisions block (exact pipe format) as the last thing, or the one-line silent output."
 
-# Reads stay inside the repo: skills, this job, the profile, outputs (prior briefs, tasks), and memory.
+# Reads stay inside what the skill uses: skills, this job, the profile, and prior briefs; tasks come from
+# system/store tasks. Web fetch stays open: event and CFP sites are found during the run.
 ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/event-brief/**)" "Read(profile/**)"
-  "Read(outputs/**)" "Read(memory/**)" "Glob(./**)" "Grep(./**)"
+  "Read(outputs/reports/**)" "Glob(./**)"
+  "Grep(skills/**)" "Grep(jobs/event-brief/**)" "Grep(profile/**)" "Grep(outputs/reports/**)"
   "Bash(date *)" "Bash(system/store *)"
   "WebSearch" "WebFetch")
 

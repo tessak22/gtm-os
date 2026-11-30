@@ -13,7 +13,7 @@ Do not compare, summarize, or move anything. Do not write outside the snapshot f
 
 - **Snapshot folder:** `state/competitor-watch/<run-ts>/<product>/`
 - **Pages:** one per line, `slug<TAB>name<TAB>type<TAB>url`
-- **Extraction backend:** `web` (you fetch every page) or `tabstack` (the job already extracted most pages; you handle only the ones listed under "Failed pages")
+- **Extraction backend:** `web` (you fetch every page) or `api` (the job already extracted most pages; you handle only the ones listed under "Failed pages")
 - If the facts say the competitor list is not ready, fetch nothing and print the Decisions block the facts give you.
 
 ## For each page
@@ -50,7 +50,7 @@ A page fails when the fetch errors, the page is blocked or asks for a login, or 
 Decisions, one line each, only for things the person must fix:
 
 - The URL looks wrong or moved (a 404, or a redirect to an unrelated page): `- D<n> | <product> | competitor-watch | Update the <type> URL for <name> in profile/<product>/competitors.md (it <reason>)? | recommend: yes | evidence: <url> | artifact: none`
-- Most pages failed with the `tabstack` backend for a reason that is not the page itself (auth, quota): one decision naming the fix.
+- Most pages failed with the `api` backend for a reason that is not the page itself (auth, quota): one decision naming the fix.
 
 No failures means an empty Decisions block. One page failing once (a timeout, a blip) is a Log line, not a decision. Why: decisions are for things the person must fix; blips fix themselves.
 

@@ -23,7 +23,7 @@ last thing you print."
 
 ALLOWED_TOOLS=("Skill" "Read(knowledge/**)" "Read(memory/**)" "Read(profile/**)" "Read(skills/**)" "Read(jobs/**)"
   "Read(AGENTS.md)" "Read(CLAUDE.md)" "Read(state/decisions/**)" "Glob(./**)" "Grep(./**)" "Edit(knowledge/friction.md)"
-  "Bash(date *)" "Bash(ls *)" "Bash(wc *)" "Bash(head *)" "Bash(tail *)"
+  "Bash(date *)"
   "Bash(system/kb check)" "Bash(system/kb list)" "Bash(system/kb due *)" "Bash(system/store *)" "Bash(system/memory prefs-check)" "Bash(system/memory recent *)" "Bash(system/memory search *)")
 
 # kb_first_product: exit 0 when this run's product is the first in PRODUCTS (or PRODUCTS is unset).

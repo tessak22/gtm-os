@@ -2,6 +2,7 @@
 # Untrusted web content cannot steer jobs: scoped allowlists, the job-conventions rule, data blocks.
 # shellcheck disable=SC2016,SC2030,SC2031  # CHECK strings expand inside the sourced job, per test
 load helpers
+bats_require_minimum_version 1.5.0
 
 # Jobs another change owns; their allowlists still hold a bare Read, Glob, and Grep.
 # Remove a name once its job.sh is scoped like the others.
@@ -38,6 +39,49 @@ tools_of() {
     checked=$((checked + 1))
   done
   [ "$checked" -ge 10 ]
+}
+
+@test "no job allows unscoped head, tail, ls, wc, cat, or find" {
+  local j mode bad
+  for d in "$GTM_ROOT"/jobs/*/; do
+    j="$(basename "$d")"
+    for mode in files quiver; do
+      # Any rule for these commands reads files anywhere (Bash(cat *), Bash(ls:*), and the like).
+      bad="$(tools_of "$j" "$mode" | grep -E '^Bash\((head|tail|ls|wc|cat|find)([ :*)]|$)' || true)"
+      [ -z "$bad" ] || { echo "$j ($mode) allows a file-reading shell command: $bad"; return 1; }
+    done
+  done
+  # The health skills do not tell the session to use them either.
+  run ! grep -nE '`(head|tail|ls|wc|cat|find) ' "$GTM_ROOT"/skills/kb-health/*.md "$GTM_ROOT"/jobs/os-health/*.md "$GTM_ROOT"/jobs/kb-health/*.md
+}
+
+@test "web jobs read only what their skills use" {
+  local j mode tools
+  for j in rival-intel community-signals prospect-scan sponsorships event-brief content-recycle; do
+    for mode in files quiver; do
+      tools="$(tools_of "$j" "$mode")"
+      [ -n "$tools" ] || continue   # content-recycle with nothing due starts no session
+      ! printf '%s\n' "$tools" | grep -qxE 'Read\(outputs/\*\*\)|Grep\(\./\*\*\)' || { echo "$j ($mode): broad outputs read or repo-wide grep"; return 1; }
+      if [ "$j" != sponsorships ]; then
+        ! printf '%s\n' "$tools" | grep -qE '^(Read|Grep)\((knowledge|memory)/\*\*\)' || { echo "$j ($mode): reads all of knowledge or memory"; return 1; }
+      fi
+    done
+  done
+  tools="$(tools_of rival-intel files)"
+  printf '%s\n' "$tools" | grep -qx 'Read(knowledge/competitors/\*\*)'
+  tools="$(tools_of community-signals files)"
+  printf '%s\n' "$tools" | grep -qx 'Read(knowledge/inbox/\*\*)'
+  tools="$(tools_of prospect-scan files)"
+  printf '%s\n' "$tools" | grep -qx 'Read(outputs/prospects.md)'
+}
+
+@test "community-signals fetches web pages only from its community sources" {
+  tools="$(tools_of community-signals files)"
+  [ "$(printf '%s\n' "$tools" | grep -cx 'WebFetch')" -eq 0 ]
+  for d in news.ycombinator.com hn.algolia.com reddit.com dev.to github.com; do
+    printf '%s\n' "$tools" | grep -qxF "WebFetch(domain:$d)" || { echo "missing $d"; return 1; }
+  done
+  [ "$(printf '%s\n' "$tools" | grep '^WebFetch' | grep -vcE '^WebFetch\(domain:(news\.ycombinator\.com|hn\.algolia\.com|(www\.|old\.)?reddit\.com|dev\.to|github\.com)\)$')" -eq 0 ]
 }
 
 @test "web jobs fetch public JSON only through system/fetch" {

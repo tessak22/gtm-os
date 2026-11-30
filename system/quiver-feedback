@@ -8,7 +8,8 @@
 #                       file every unfiled section (or one), writing "- Issue: <url>" back
 #   system/quiver-feedback pending [--queue]
 #                       unfiled sections as morning-queue decision lines; --queue also writes
-#                       them to state/decisions/inbox/ (each title once)
+#                       them to state/decisions/inbox/ (each title once), each with the exact
+#                       scrubbed issue text (a dry run) in state/quiver-feedback/<slug>.md as its evidence
 #   system/quiver-feedback skip "<title>"
 #                       mark one unfiled section "- Issue: skipped (<date>)"
 #   system/quiver-feedback draft --tool <name> --error <text> [--request <json>] [--response <text>]
@@ -19,8 +20,8 @@
 # Settings (os.conf): QUIVER_FEEDBACK ask|auto|off (default ask); QUIVER_REPO (default
 # built-for-devs/quiver). GTM_GH overrides the gh command (tests use a fake).
 # Before anything leaves the machine, text goes through system/lib/redact.sh, then home paths,
-# the repo path, emails, bearer tokens, and Quiver workspace hosts are stripped, then
-# system/checks/leak-scan runs. A leak-scan hit blocks the section instead of filing it.
+# the repo path, emails, bearer tokens, Quiver workspace hosts, and your product and company names
+# are stripped, then system/checks/leak-scan runs. A leak-scan hit blocks the section instead of filing it.
 #
 # Exit codes: 0 ok, 1 a section was invalid, blocked, or failed, 2 bad usage or config,
 # 3 gh is missing or not logged in (sections stay unfiled).
@@ -47,7 +48,7 @@ LOCK="quiver-feedback"
 TODAY="$(date +%F)"
 
 die() { echo "quiver-feedback: $1" >&2; exit "${2:-2}"; }
-usage() { sed -n '6,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '6,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "QUIVER_REPO must look like owner/repo (got '$REPO')"
 
@@ -129,6 +130,42 @@ qf_quiver_hosts() {
   done
 }
 
+# Product and company names to replace with [product], one per line: each product in PRODUCTS (and
+# its hyphens read as spaces), plus the name:, company:, or product: front matter value and the first
+# "# " heading of each profile/<product>/product.md (skipping the template's "# Product"). Names of
+# fewer than 3 characters, and any that contain "quiver", are left alone: the issue is about Quiver.
+qf_names() {
+  local p f line
+  {
+    for p in ${PRODUCTS:-}; do printf '%s\n%s\n' "$p" "${p//-/ }"; done
+    for f in "$ROOT"/profile/*/product.md; do
+      [ -f "$f" ] || continue
+      awk '
+        NR == 1 && $0 == "---" { fm = 1; next }
+        fm && $0 == "---" { fm = 0; next }
+        fm && tolower($0) ~ /^(name|company|product)[ \t]*:/ { v = $0; sub(/^[^:]*:[ \t]*/, "", v); gsub(/^["\047]|["\047][ \t]*$/, "", v); print v; next }
+        !fm && /^# / && !h { h = 1; v = substr($0, 3); print v }
+      ' "$f"
+    done
+  } | while IFS= read -r line; do
+    line="$(printf '%s' "$line" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    [ "${#line}" -ge 3 ] || continue
+    case "$(printf '%s' "$line" | tr '[:upper:]' '[:lower:]')" in *quiver*|product) continue ;; esac
+    printf '%s\n' "$line"
+  done | awk '!seen[tolower($0)]++'
+}
+
+# stdin -> stdout: each name from qf_names, as a whole word in any case, becomes [product].
+qf_scrub_names() {
+  local names
+  names="$(qf_names)"
+  if [ -z "$names" ] || ! command -v perl >/dev/null 2>&1; then cat; return 0; fi
+  # shellcheck disable=SC2016 # perl code, not shell
+  QF_NAMES="$names" perl -CS -pe '
+    BEGIN { @n = sort { length($b) <=> length($a) } grep { length } split(/\n/, $ENV{QF_NAMES}); }
+    for my $n (@n) { s/(?<![A-Za-z0-9])\Q$n\E(?![A-Za-z0-9])/[product]/gi; }'
+}
+
 # sed-escape a literal for use in a basic regex with "|" as the delimiter.
 qf_sed_lit() { printf '%s' "$1" | sed 's/[][\.*^$|/+?(){}]/\\&/g'; }
 
@@ -146,7 +183,7 @@ qf_scrub() {
   done < <(qf_quiver_hosts)
   # Any workspace subdomain of quivergtm.dev, keeping the public www host.
   args+=(-e 's/www\.quivergtm\.dev/@@QF_WWW@@/g' -e 's/[A-Za-z0-9-]+\.quivergtm\.dev/[workspace]/g' -e 's/@@QF_WWW@@/www.quivergtm.dev/g')
-  gtm_redact | sed -E "${args[@]}"
+  gtm_redact | sed -E "${args[@]}" | qf_scrub_names
 }
 
 # qf_leak <file>: prints a reason when the leak scan finds anything, else nothing.
@@ -364,32 +401,65 @@ cmd_file() {
   return "$rc"
 }
 
-# One decision line per unfiled section.
+# qf_preview_path <title>: state/quiver-feedback/<slug>.md, where the queue keeps the exact issue
+# text a yes would send (a short checksum keeps two similar titles apart).
+qf_preview_path() {
+  local slug sum
+  slug="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | sed -E 's/-+/-/g; s/^-//; s/-$//' | cut -c1-50)"
+  sum="$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
+  printf '%s/quiver-feedback/%s-%s.md' "$(gtm_state)" "${slug:-section}" "$sum"
+}
+
+# One decision line per unfiled section. With "preview", the evidence is the section's preview file
+# (state/quiver-feedback/<slug>.md, written by cmd_pending --queue), and each line starts with the
+# section's exact title and a tab; otherwise the evidence is the notes file.
 pending_lines() {
-  local s title n=0
+  local s title raw n=0 ev
   while IFS= read -r s; do
     [ -n "$s" ] || continue
-    title="$(printf '%s' "$s" | jq -r .title | tr '|' '/' | sed 's/[?[:space:]]*$//')"
+    raw="$(printf '%s' "$s" | jq -r .title)"
+    title="$(printf '%s' "$raw" | tr '|' '/' | sed 's/[?[:space:]]*$//')"
     n=$((n + 1))
-    printf -- '- D%s | all | quiver-feedback | File this Quiver issue: %s? | recommend: yes | evidence: knowledge/quiver-feedback.md | artifact: knowledge/quiver-feedback.md\n' "$n" "$title"
+    ev="knowledge/quiver-feedback.md"
+    if [ "${1:-}" = preview ]; then
+      ev="$(qf_preview_path "$raw")"; ev="${ev#"$ROOT"/}"
+      printf '%s\t' "$(printf '%s' "$raw" | tr '\t' ' ')"
+    fi
+    printf -- '- D%s | all | quiver-feedback | File this Quiver issue: %s? | recommend: yes | evidence: %s | artifact: knowledge/quiver-feedback.md\n' "$n" "$title" "$ev"
   done < <(qf_unfiled)
 }
 
+# qf_write_preview <title>: the scrubbed issue exactly as "file --only" would send it (or the reason
+# it would be blocked), from a dry run, in its preview file.
+qf_write_preview() {
+  local f
+  f="$(qf_preview_path "$1")"
+  mkdir -p "$(dirname "$f")"
+  {
+    echo "# Quiver issue preview"
+    echo
+    echo "A yes to this decision sends the text below to the public repo $REPO. Nothing else is sent."
+    echo
+    "$HERE/quiver-feedback" file --dry-run --only "$1" 2>&1
+  } > "$f.tmp" && mv "$f.tmp" "$f"
+}
+
 cmd_pending() {
-  local queue=0 lines new="" line title qfile inbox dest n=1 ts
+  local queue=0 lines new="" line raw title qfile inbox dest n=1 ts
   case "${1:-}" in --queue) queue=1 ;; '') ;; *) usage ;; esac
   [ "$SETTING" = off ] && return 0
-  lines="$(pending_lines)"
+  if [ "$queue" = 0 ]; then pending_lines; return 0; fi
+  lines="$(pending_lines preview)"
   [ -n "$lines" ] || return 0
-  if [ "$queue" = 0 ]; then printf '%s\n' "$lines"; return 0; fi
 
   with_lock
   qfile="$(gtm_state)/quiver-feedback/queued.txt"
   mkdir -p "$(dirname "$qfile")"; touch "$qfile"
-  while IFS= read -r line; do
+  while IFS=$'\t' read -r raw line; do
     title="${line#*File this Quiver issue: }"; title="${title%%\? | recommend:*}"
     grep -qxF -- "$title" "$qfile" && continue
     printf '%s\n' "$title" >> "$qfile"
+    qf_write_preview "$raw"
     new="${new}$(printf '%s' "$line" | sed -E "s/^- D[0-9]+ /- D$n /")"$'\n'
     n=$((n + 1))
   done <<< "$lines"

@@ -5,7 +5,7 @@ description: "Research a person (from an email address, a name and company, or a
 
 # trace
 
-Turns an email, a name, a GitHub handle, or a domain into a structured public profile. Same steps every time, so results are comparable. Public data only. Every field carries its sources and a confidence; nothing is filled in from inference alone.
+Based on [Dev Trace](https://github.com/built-for-devs/dev-trace-skill) (open source, MIT), which adds a fuller waterfall with optional paid layers. Turns an email, a name, a GitHub handle, or a domain into a structured public profile. Same steps every time, so results are comparable. Public data only. Every field carries its sources and a confidence; nothing is filled in from inference alone.
 
 ## Rules
 

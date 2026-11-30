@@ -6,7 +6,10 @@
 # Prints "FAIL links: <url> (<reason>)" per broken link; exit 1 when any is broken, 0 otherwise.
 # Broken means the page is gone (404, 410), the host does not resolve, or nothing answers in time.
 # Sites that refuse automated requests (401, 403, 429, 999) are not counted as broken.
-# GET only, no request body, fixed User-Agent; the same limits as system/fetch.
+# GET only, no request body, fixed User-Agent. The same URL check as system/fetch
+# (system/lib/urlcheck.sh): local, private, and link-local hosts are skipped, by name and by every
+# address they resolve to; curl connects only to the checked address; each redirect hop (at most 5)
+# is checked again before it is followed.
 set -uo pipefail
 
 file="${1:-}"
@@ -14,20 +17,46 @@ file="${1:-}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../lib/config.sh
 . "$HERE/lib/config.sh"
+# shellcheck source=../lib/urlcheck.sh
+. "$HERE/lib/urlcheck.sh"
 gtm_load_conf >/dev/null 2>&1 || true
 max="$(gtm_conf LINK_CHECK_MAX 25)"; [[ "$max" =~ ^[0-9]+$ ]] || max=25
 
 urls="$(grep -oE 'https?://[^][ )|>"'\''`<]+' "$file" | sed -E 's/[.,;:!?]+$//' | awk '!seen[$0]++' | head -n "$max")"
 [ -n "$urls" ] || exit 0
 
+# link_code <url>: the final HTTP status, following at most 5 redirects, each checked first.
+# Prints "skip" for a URL (or redirect target) that is not public, "000" when nothing answers.
+link_code() {
+  local cur="$1" pin out rc code next hops=0 pin_args
+  while :; do
+    pin="$(urlcheck "$cur")"
+    rc=$?
+    [ "$rc" -eq 4 ] && { echo 000; return; }
+    [ "$rc" -eq 0 ] || { echo skip; return; }
+    pin_args=()
+    [ -z "$pin" ] || pin_args=(--resolve "$pin")
+    out="$(curl -q -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-redirs 0 --max-time 15 \
+      -A "gtm-os" --proto '=http,https' -r 0-0 ${pin_args[@]+"${pin_args[@]}"} -- "$cur" 2>/dev/null)"
+    code="${out%% *}"; next="${out#* }"; [ "$next" = "$out" ] && next=""
+    case "$code" in
+      301|302|303|307|308)
+        hops=$((hops + 1))
+        if [ -z "$next" ] || [ "$hops" -gt 5 ]; then echo "$code"; return; fi
+        cur="$next" ;;
+      *) echo "${code:-000}"; return ;;
+    esac
+  done
+}
+
 bad=0
 while IFS= read -r u; do
   [ -n "$u" ] || continue
-  # Example and local hosts are never fetched.
-  case "$u" in *://example.com*|*://*.example.com*|*://example.org*|*://localhost*|*://127.*) continue ;; esac
-  code="$(curl -q -s -o /dev/null -w '%{http_code}' -L --max-redirs 5 --max-time 15 \
-    -A "gtm-os" --proto '=http,https' -r 0-0 -- "$u" 2>/dev/null)"
+  # Example hosts are never fetched.
+  case "$u" in *://example.com*|*://*.example.com*|*://example.org*) continue ;; esac
+  code="$(link_code "$u")"
   case "$code" in
+    skip) ;;  # not a public URL: never fetched, not counted
     2??|3??|401|403|405|429|999) ;;
     404|410) echo "FAIL links: $u (page not found, $code)"; bad=1 ;;
     000|'') echo "FAIL links: $u (no answer: the host did not resolve or timed out)"; bad=1 ;;

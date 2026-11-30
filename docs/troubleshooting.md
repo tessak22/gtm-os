@@ -58,7 +58,7 @@ A setting in `os.conf` is not valid. The message says which. Common ones: a prod
 
 ### `secret '<name>' not found`
 
-The key is not in your secret manager. Save it in the Terminal app: `system/secret set <name>`. With 1Password, add an item named `<name>` with a `credential` field in the 1Password app instead (see [setup.md](setup.md#choose-where-secrets-live)).
+The key is not in your secret manager. Save it in the Terminal app: `system/secret set <name>`. On Linux, or if it says to set `SECRET_CMD`, pick a secret manager first (see [setup.md](setup.md#4-choose-where-secrets-live)). With 1Password, add an item named `<name>` with a `credential` field in the 1Password app instead (see [setup.md](setup.md#4-choose-where-secrets-live)).
 
 ### 1Password asks to unlock, or scheduled jobs fail on secrets
 
@@ -66,7 +66,7 @@ The key is not in your secret manager. Save it in the Terminal app: `system/secr
 
 ### `/setup`, `/morning`, or a job skill does not show up
 
-Claude Code finds skills through links in `.claude/skills/`. Rebuild them, then restart Claude Code:
+Claude Code finds skills through links in `.claude/skills/`. Starting Claude Code in the `gtm-os` folder makes any missing links. If a command is still missing, rebuild them, then restart Claude Code:
 
 ```
 system/schedule link-skills
@@ -129,6 +129,28 @@ Your sqlite3 has no full-text search. Memory still saves and finds everything, b
 ### The memory database errors
 
 Run `system/doctor`. To keep working while you sort it out, set `MEMORY_BACKEND="none"` in `os.conf`; jobs still run but cannot dedupe against earlier runs. With Postgres, check the connection string with `system/secret set memory-postgres-url` and that `psql` is installed.
+
+## Updating GTM OS
+
+### `git pull` says your local changes would be overwritten
+
+Setup edits files that come with GTM OS (`os.conf`, `profile/`, `memory/MEMORY.md`), so a plain `git pull` stops. Set your changes aside, update, then put them back. In the Terminal app, from your `gtm-os` folder:
+
+1. Set your changes aside:
+   ```
+   git stash
+   ```
+2. Get the update:
+   ```
+   git pull
+   ```
+3. Put your changes back:
+   ```
+   git stash pop
+   ```
+4. Run `system/doctor` to check that everything still works.
+
+**If step 3 says `CONFLICT`:** the update changed a line you had changed too. Your changes are not lost. Run `git status` to see which files are listed under "both modified". Open each one: it holds both versions between `<<<<<<<`, `=======`, and `>>>>>>>` lines. Keep the lines you want, delete the marker lines, and save. Then run `git add <file>` for each one, and `git stash drop` to clear the saved copy. Or ask Claude in a session to resolve the conflict for you; it can see both versions.
 
 ## Still stuck
 

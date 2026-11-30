@@ -40,7 +40,7 @@ format) as the last thing you print, or no block if nothing merits one."
   ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/**)" "Read(state/logs/**)" "Read(state/runs/**)" "Read(state/decisions/**)"
     "Read(outputs/**)" "Read(memory/**)" "Read(knowledge/**)" "Read(docs/**)" "Glob(./**)" "Grep(./**)"
     "Bash(system/runs *)" "Bash(system/doctor)"
-    "Bash(date *)" "Bash(ls *)" "Bash(wc *)" "Bash(head *)" "Bash(tail *)"
+    "Bash(date *)"
     "Bash(system/store *)" "Bash(system/memory recent *)" "Bash(system/memory search *)")
 
   PRE() {
@@ -206,14 +206,31 @@ format) as the last thing you print, or no block if nothing merits one."
 
   # oh_secrets: each handle named by an enabled job's NEEDS_SECRETS, and whether system/secret can read it.
   # The value is never printed.
+  # Each job file is sourced in a subshell, once per product, so NEEDS_SECRETS is the real array
+  # (it can depend on os.conf, such as EXTRACT_BACKEND, or on the product's store mode).
+  oh_job_secrets() { # oh_job_secrets <job>: the handles it needs, one per line, unique
+    local p mode
+    for p in ${PRODUCTS:-${GTM_PRODUCT:-}}; do
+      mode=files
+      if declare -F gtm_store_mode >/dev/null; then mode="$(gtm_store_mode "$p" 2>/dev/null || echo files)"; fi
+      (
+        NEEDS_SECRETS=()
+        GTM_PRODUCT="$p" GTM_STORE_MODE="$mode" GTM_RUN_DATE="$OH_DATE"
+        export GTM_PRODUCT GTM_STORE_MODE GTM_RUN_DATE
+        # shellcheck source=/dev/null
+        . "jobs/$1/job.sh" >/dev/null 2>&1 </dev/null
+        printf '%s\n' "${NEEDS_SECRETS[@]+"${NEEDS_SECRETS[@]}"}"
+      )
+    done | awk 'NF && !seen[$0]++'
+  }
   oh_secrets() {
     local j handles h any=0
     for j in ${ENABLED_JOBS:-}; do
       [ -f "jobs/$j/job.sh" ] || continue
-      handles="$(sed -n 's/^[[:space:]]*NEEDS_SECRETS=(\(.*\)).*/\1/p' "jobs/$j/job.sh" | tr -d '"'"'")"
+      handles="$(oh_job_secrets "$j")"
       for h in $handles; do
         any=1
-        if [ -x system/secret ] && system/secret get "$h" >/dev/null 2>&1; then
+        if [ -x system/secret ] && system/secret check "$h" >/dev/null 2>&1; then
           echo "  ok $j: $h"
         else
           echo "  MISSING $j: $h (set it with: system/secret set $h)"

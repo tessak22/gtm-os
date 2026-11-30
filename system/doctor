@@ -10,7 +10,7 @@
 # Exit 0 when nothing needs a fix, 1 otherwise.
 #
 # Checks: tools on PATH, os.conf, each product's context (profile files or hosted Quiver,
-# its token, and its MCP server in Claude Code), secrets that enabled jobs need, the memory
+# its Quiver API key, and its MCP server in Claude Code), secrets that enabled jobs need, the memory
 # backend, schedules and skill links for enabled jobs, and how many sessions a day the
 # schedule starts.
 set -o pipefail
@@ -87,7 +87,7 @@ check_tools() {
     fi
   done
   if command -v sqlite3 >/dev/null 2>&1; then ok "sqlite3 is installed"
-  else fix "sqlite3 is not installed" "Install sqlite3: $(install_hint sqlite)"
+  else fix "sqlite3 is not installed" "Install sqlite3: $(install_hint sqlite3)"
   fi
   if command -v gh >/dev/null 2>&1; then ok "gh is installed"
   else warn "gh is not installed" "Only jobs that read GitHub need it. Install it with $(install_hint gh), then run: gh auth login"
@@ -116,6 +116,8 @@ SECRET_CMD_SET="$(gtm_conf SECRET_CMD)"
 secret_step() {
   if [ -n "$SECRET_CMD_SET" ]; then
     echo "add an item named $1 to your secret manager (SECRET_CMD in os.conf)"
+  elif [ "$(uname -s)" != Darwin ]; then
+    echo "set SECRET_CMD in os.conf (for example pass, secret-tool, or op read; see docs/setup.md#secrets), then add an item named $1 to that secret manager"
   else
     echo "run: system/secret set $1 (it asks for the value and keeps it in your macOS Keychain)"
   fi
@@ -185,23 +187,23 @@ check_product() {
       return
     fi
     if ! "$ROOT/system/secret" check "quiver-$p" >/dev/null 2>&1; then
-      fix "$p: Quiver token is missing" "Sign up or sign in at https://www.quivergtm.dev/ and copy your workspace's MCP token, then $(secret_step "quiver-$p")"
+      fix "$p: Quiver API key is missing" "Sign up or sign in at https://www.quivergtm.dev/ and copy your workspace's Quiver API key, then $(secret_step "quiver-$p")"
       return
     fi
-    ok "$p: Quiver token found"
+    ok "$p: Quiver API key found"
     out="$(run_capped 60 "$ROOT/system/store" context "$p")"
     rc=$?
     case "$rc" in
       0) ok "$p: Quiver context reads from $url" ;;
       124) fix "$p: Quiver did not answer within 60 seconds" "Check your internet connection and that $url opens in a browser, then run system/doctor again" ;;
       3) line="$(printf '%s\n' "$out" | grep -m1 'Quiver unreachable' || true)"
-         fix "$p: ${line:-Quiver unreachable}" "Check the workspace URL in os.conf and the token (system/secret set quiver-$p), then run system/doctor again" ;;
+         fix "$p: ${line:-Quiver unreachable}" "Check the workspace URL in os.conf and the Quiver API key (system/secret set quiver-$p), then run system/doctor again" ;;
       *) fix "$p: could not read Quiver context" "$(printf '%s' "$out" | head -n 1)" ;;
     esac
     if mcp_list | grep -qE "(^|[^a-z0-9-])quiver-$p([^a-z0-9-]|$)"; then
       ok "$p: Claude Code has the quiver-$p MCP server"
     else
-      warn "$p: Claude Code does not list an MCP server named quiver-$p" "Jobs in Quiver mode need it. Run: $HARNESS mcp add --transport http quiver-$p ${url%/}/api/mcp --header \"Authorization: Bearer <your Quiver token>\""
+      warn "$p: Claude Code does not list an MCP server named quiver-$p" "Jobs in Quiver mode need it. Run: $HARNESS mcp add --transport http quiver-$p ${url%/}/api/mcp --header \"Authorization: Bearer <your Quiver API key>\""
     fi
   else
     out="$(run_capped 30 "$ROOT/system/store" context "$p")"
@@ -269,7 +271,10 @@ elif [ -n "$JOBS_OK" ]; then
     for j in $JOBS_OK; do
       printf '%s\n' "$out" | grep -qE "(^|[^a-z0-9-])$j([^a-z0-9-]|$)" || missing="$missing $j"
     done
-    if [ -n "$missing" ]; then
+    if [ -n "$missing" ] && { [ -z "$out" ] || printf '%s\n' "$out" | grep -q 'No GTM OS schedules installed'; }; then
+      # Nothing is scheduled yet: the person has not chosen to turn schedules on. Say how, as a warning.
+      warn "enabled but not scheduled:$missing" "Jobs run only by hand (system/run-job) until you turn schedules on with: system/schedule install"
+    elif [ -n "$missing" ]; then
       fix "enabled but not scheduled:$missing" "Run: system/schedule install"
     else
       ok "schedule installed for every enabled job"
@@ -303,7 +308,7 @@ if [ "$#" -gt 6 ]; then missing=" $1 $2 $3 $4 $5 and $(($# - 5)) more"; fi
 if [ -z "$missing" ]; then
   ok "skill links are current"
 elif [ -x "$SCHED" ]; then
-  fix "skill links are out of date (missing:$missing)" "Run: system/schedule link-skills"
+  fix "skill links are out of date (missing:$missing)" "Run: system/schedule link-skills (starting a new Claude Code session in this folder also runs it)"
 else
   warn "skill links are out of date (missing:$missing)" "Claude Code will not find these skills until system/schedule is back and you run: system/schedule link-skills"
 fi

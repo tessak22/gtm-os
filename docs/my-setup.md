@@ -6,10 +6,10 @@ This is how I run my own copy, as a worked example. `/setup` reads this page whe
 
 I lead DevRel and go-to-market at Mozilla for two developer products:
 
-- **Tabstack**, a managed web API that lets a model research live sources, extract the data it needs, and automate web tasks.
-- **Ichabod**, Mozilla's hosted cloud browser for agents. My Ichabod work also covers Firefox for Agents.
+- **A web data API** that lets a model research live sources, extract the data it needs, and automate web tasks.
+- **A hosted cloud browser for agents**, plus a related browser product for agents that I cover in the same workspace.
 
-So I run two products, each with its own hosted Quiver workspace: one for Tabstack, one for Ichabod and Firefox for Agents. Every job runs once per product and the morning queue groups decisions by product.
+So I run two products, each with its own hosted Quiver workspace. Every job runs once per product and the morning queue groups decisions by product.
 
 My copy is older than GTM OS and has grown jobs specific to my products. GTM OS is the clean version of it. Where my copy does something GTM OS ships only as a how-to, I say so.
 
@@ -50,7 +50,7 @@ Quiet hours end at 9:00. Every scheduled job runs between 9:00 and 10:00, and my
 | Tue 9:05 | journey audit | Walks the new-developer journey for both products and times each stage |
 | Tue 9:40 | prospect-scan | Teams that fit each product's audience |
 | Wed 9:40 | sponsorships | Creators and newsletters worth sponsoring |
-| Wed 9:45 | early adopters | Refreshes the early adopter program records for Ichabod |
+| Wed 9:45 | early adopters | Refreshes the early adopter program records for the cloud browser |
 | Thu 9:40 | social-pipeline | LinkedIn and X drafts from the content calendar |
 | Fri 9:30 | content-performance | Last week's results per post and per channel |
 
@@ -66,7 +66,7 @@ My copy offers a merge as a decision when a pull request in an allowlisted repo 
 - **Granola** for meeting notes. Feedback capture reads it.
 - **PostHog** for product analytics in `weekly-report`, `leadership-report`, and `content-performance`.
 - **Linear** for routing product feedback to engineering. Docs and integration feedback goes to GitHub issues.
-- **Airtable and Attio** as CRMs: Airtable for Tabstack, Attio for Ichabod. `prospect-scan` searches the right one before it adds anyone.
+- **Airtable and Attio** as CRMs: one for each product. `prospect-scan` searches the right one before it adds anyone.
 - **GitHub** (`gh`) for searches, docs and changelog PRs, and feedback replies.
 
 ## My morning

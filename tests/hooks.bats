@@ -268,6 +268,26 @@ EOF
   [ "${#output}" -lt 3000 ]
 }
 
+@test "state-of-work links the skills quietly on a fresh clone, once" {
+  rm -rf "$GTM_ROOT/.claude/skills"
+  set_conf ENABLED_JOBS "rival-intel"
+  run "$GTM_ROOT/system/state-of-work"
+  [ "$status" -eq 0 ]
+  [ -f "$GTM_ROOT/.claude/skills/setup/SKILL.md" ]
+  [ -f "$GTM_ROOT/.claude/skills/morning/SKILL.md" ]
+  [ -f "$GTM_ROOT/.claude/skills/rival-intel/SKILL.md" ]
+  [ "$(echo "$output" | grep -c '^Linked the GTM OS skills')" = 1 ]
+  [[ "$output" != *"linked setup"* ]]          # link-skills' own output stays out of the brief
+  [[ "$output" == *"## GTM OS: state of work"* ]]
+  run "$GTM_ROOT/system/state-of-work"
+  [[ "$output" != *"Linked the GTM OS skills"* ]]
+  # One missing link (a newly enabled job) is put back too.
+  rm "$GTM_ROOT/.claude/skills/rival-intel"
+  run "$GTM_ROOT/system/state-of-work"
+  [ -f "$GTM_ROOT/.claude/skills/rival-intel/SKILL.md" ]
+  [[ "$output" == *"Linked the GTM OS skills"* ]]
+}
+
 @test "state-of-work stays under 3000 chars with lots of state" {
   d="$(date +%F)"
   mkdir -p "$GTM_STATE_ROOT/decisions"

@@ -75,7 +75,7 @@ This page lists what changes, feature by feature, and which job it affects. Then
 
 1. Sign up at [https://www.quivergtm.dev/](https://www.quivergtm.dev/). It is self-serve.
 2. Finish Quiver's onboarding. It builds your context and competitor list. If you already filled in `profile/`, paste those files into the onboarding.
-3. Copy your workspace URL (`https://<workspace>.quivergtm.dev`) and your API key. The key is in your Quiver workspace settings; if it has moved, check [Quiver's docs](https://www.quivergtm.dev/docs).
+3. Copy your workspace URL (`https://<workspace>.quivergtm.dev`) and your Quiver API key. The key is in your Quiver workspace settings; if it has moved, check [Quiver's docs](https://www.quivergtm.dev/docs).
 4. In `os.conf`, for each connected product (a hyphen in the product name becomes an underscore):
    ```
    QUIVER_acme_cloud="hosted"
@@ -89,6 +89,7 @@ This page lists what changes, feature by feature, and which job it affects. Then
    ```
    claude mcp add --transport http quiver-acme-cloud "https://<workspace>.quivergtm.dev/api/mcp" --header "Authorization: Bearer $(system/secret get quiver-acme-cloud)"
    ```
+   This writes the Quiver API key in plain text into your Claude Code settings file (`~/.claude.json` in your home folder). It stays on this computer and is not in the `gtm-os` folder. GTM OS keeps no keys in this repo. If you rotate the Quiver API key, save the new one with `system/secret set quiver-acme-cloud` and run this line again.
 7. Check it: `system/store context acme-cloud` prints your Quiver context. Then run `system/doctor`.
 
 Each product connects to its own workspace, so you can run one product on Quiver and another on files.
@@ -99,7 +100,7 @@ When Quiver gives a wrong answer, an error, or lacks something you want, the pro
 
 `QUIVER_FEEDBACK` in `os.conf` decides what happens next:
 
-- `ask` (default): each new section shows up in `/morning` as "File this Quiver issue: <title>?". Nothing is filed until you say yes.
+- `ask` (default): each new section shows up in `/morning` as "File this Quiver issue: <title>?", and Claude shows you the exact issue text first (kept in `state/quiver-feedback/`). Nothing is filed until you say yes.
 - `auto`: new sections are filed as soon as they are saved.
 - `off`: nothing is drafted or filed.
 
@@ -107,7 +108,7 @@ Filing needs the GitHub CLI, logged in (`gh auth login`). If it is missing, sect
 
 **What gets sent:** the section's title, type, area, what happened, what you expected, the impact, the workaround, the date, and the line "Filed from GTM OS".
 
-**What never gets sent:** keys and tokens, home folder paths, email addresses, your Quiver workspace address, names on your private denylist, and anything outside the section (memory, reports, product context). Every section is redacted first, then checked by the same leak scan that guards this repo, including your private denylist. If the scan still finds something, the section is marked `blocked` and stays on your computer until you edit it.
+**What never gets sent:** keys and tokens, home folder paths, email addresses, your Quiver workspace address, your product and company names (from `PRODUCTS` and `profile/<product>/product.md`; they become `[product]`), names on your private denylist, and anything outside the section (memory, reports, product context). Every section is redacted first, then checked by the same leak scan that guards this repo, including your private denylist. If the scan still finds something, the section is marked `blocked` and stays on your computer until you edit it.
 
 ## Moving from files to Quiver
 

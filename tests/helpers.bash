@@ -39,3 +39,19 @@ fake_bin() {
 # sqlite_has_fts5: the sqlite3 on PATH has FTS5. mem_fts: memory runs with full-text search.
 sqlite_has_fts5() { sqlite3 -init /dev/null -batch :memory: 'CREATE VIRTUAL TABLE temp.x USING fts5(y);' >/dev/null 2>&1; }
 mem_fts() { [ "${GTM_SQLITE_NO_FTS:-0}" != 1 ] && sqlite_has_fts5; }
+
+# Fake DNS for system/fetch and system/checks/links, so URL checks never touch the network.
+# fake_dns installs a fake dig (answers from $FAKE_DNS, lines "<host> <address>"; a host listed with
+# address "none" does not resolve; any other host gets a public test address, 93.184.215.14) and
+# fake host and getent that answer nothing, so the real ones are never asked.
+fake_dns() {
+  export FAKE_DNS="$BATS_TEST_TMPDIR/dns"
+  touch "$FAKE_DNS"
+  # shellcheck disable=SC2016 # the fake's script text is single-quoted on purpose
+  fake_bin dig 'h="${!#}"; t="${*: -2:1}"
+if grep -q "^$h " "$FAKE_DNS"; then
+  awk -v h="$h" -v t="$t" '"'"'$1 == h && $2 != "none" { six = index($2, ":") > 0; if ((t == "AAAA") == six) print $2 }'"'"' "$FAKE_DNS"
+elif [ "$t" = A ]; then echo 93.184.215.14; fi'
+  fake_bin host 'exit 1'
+  fake_bin getent 'exit 2'
+}

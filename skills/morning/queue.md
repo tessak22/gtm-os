@@ -2,7 +2,7 @@
 
 ## 1. Assemble
 
-First run `system/quiver-feedback pending --queue`. It adds a "File this Quiver issue: <title>?" decision for each new section in `knowledge/quiver-feedback.md` when `QUIVER_FEEDBACK` is `ask`, and does nothing otherwise.
+First run `system/quiver-feedback pending --queue`. It adds a "File this Quiver issue: <title>?" decision for each new section in `knowledge/quiver-feedback.md` when `QUIVER_FEEDBACK` is `ask`, and does nothing otherwise. Each one's `evidence` is a file with the exact issue text; show it before asking (the `quiver-feedback` row in [actions.md](actions.md)).
 
 Then run `system/decisions assemble`. If it prints `Nothing needs you`, say that in one line, show "Your open tasks" (below) if there are any, and stop.
 

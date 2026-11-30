@@ -2,7 +2,7 @@
 
 This guide takes you from nothing to your first competitor report and your first morning queue. It is written for someone who has never opened a terminal. Every command is one line you copy and paste. After each step you will see what success looks like. If a step fails, the fix is in [troubleshooting.md](troubleshooting.md).
 
-You can also let Claude do most of this for you: finish steps 1 to 3, then type `/setup` and it walks you through the rest. This guide is the same journey written down, so you know what is happening.
+You can also let Claude do most of this for you: finish steps 1 to 4, then type `/setup` and it walks you through the rest. This guide is the same journey written down, so you know what is happening.
 
 ## 1. What you need
 
@@ -89,63 +89,18 @@ From now on, "open GTM OS" means: open Terminal, run `cd ~/gtm-os`, then run `cl
 
 When Claude Code starts in this folder, it prints a short brief of what needs you. On the first day it is nearly empty.
 
-## 4. Run /setup
+<a id="secrets"></a>
 
-In Claude Code, type:
+## 4. Choose where secrets live
 
-```
-/setup
-```
+Some tools need an API key, and hosted Quiver needs one too, so pick this before `/setup`. GTM OS keeps no keys in this repo. It reads them from a secret manager through one setting in `os.conf`, `SECRET_CMD`. Pick one:
 
-It asks what product you do go-to-market for and turns the name into a short one (lowercase, hyphens, like `acme-cloud`). Then it asks one question: **"Are you using hosted Quiver (QuiverGTM.dev)?"**
+**macOS Keychain (default on a Mac, nothing to install).** Leave `SECRET_CMD` empty. Save a key with `system/secret set <name>` in the Terminal app. This is the simplest choice and works with the schedule.
 
-### If you use hosted Quiver
+**On Linux** there is no Keychain, so an empty `SECRET_CMD` is an error. Use 1Password (below) or one of these, then set `SECRET_CMD` to match. `os.conf` has the same examples next to `SECRET_CMD`.
 
-1. Sign up at [https://www.quivergtm.dev/](https://www.quivergtm.dev/). It is self-serve.
-2. Finish Quiver's onboarding there. It builds your product context (positioning, audience, voice, words to avoid) and your competitor list, so `/setup` does not ask you about those.
-3. Back in Claude Code, paste your workspace URL when `/setup` asks. It looks like `https://<workspace>.quivergtm.dev`.
-4. Copy your workspace's API key. It is in your Quiver workspace settings. If it has moved, check [Quiver's docs](https://www.quivergtm.dev/docs).
-5. `/setup` gives you a line to paste into the **Terminal app** (not into Claude). It looks like this, with your real folder and product name:
-
-   ```
-   cd ~/gtm-os && system/secret set quiver-acme-cloud
-   ```
-
-   It asks for the key without showing it. Paste the key, press Return. Claude never sees it.
-6. `/setup` gives you a second line for the Terminal app. It connects Quiver to Claude Code, reading the key you just saved so you do not paste it again:
-
-   ```
-   cd ~/gtm-os && claude mcp add --transport http quiver-acme-cloud "https://<workspace>.quivergtm.dev/api/mcp" --header "Authorization: Bearer $(system/secret get quiver-acme-cloud)"
-   ```
-
-   This setting lives in your own Claude Code settings, not in the `gtm-os` folder.
-7. `/setup` checks the connection with `system/store context acme-cloud`. **Success looks like:** your product context printed back. If it says `Quiver unreachable`, the URL or key is wrong; see [troubleshooting.md](troubleshooting.md#quiver-unreachable).
-
-With Quiver, the `competitor-watch` job is skipped, because Quiver watches your competitors and keeps the change logs.
-
-### If you do not use Quiver
-
-`/setup` interviews you, one section at a time, and writes five files in `profile/<your-product>/`:
-
-- `product.md`: what it is, who it is for, the category, the one-line pitch.
-- `audience.md`: who buys and uses it, what they struggle with, where they gather online.
-- `voice.md`: how you want to sound, words to use, and a list of words to avoid.
-- `competitors.md`: three to five competitors, each with the pages worth watching: homepage, pricing, changelog, docs, blog, careers, GitHub. Claude can look these up for you and confirm them with you.
-- `sources.md`: communities, subreddits, newsletters, events, and the words people use for the problem you solve.
-
-"I don't know yet" is a fine answer. You can edit any of these files later, or ask Claude to.
-
-**Success looks like:** `/setup` runs `system/store context <your-product>` and prints the whole profile. If it lists `missing: profile/...`, that file still needs answers.
-
-### Pick your jobs
-
-`/setup` turns on five jobs by default and explains each in one line: `competitor-watch`, `rival-intel`, `community-signals`, `weekly-report`, and `kb-health`. It offers the rest too. The full list is in the [README](../README.md). Each daily job uses part of your Claude plan, so starting with these five is a good idea.
-
-### Choose where secrets live
-
-Some tools need an API key. GTM OS never keeps keys in its files. It reads them from a secret manager through one setting in `os.conf`, `SECRET_CMD`. Pick one:
-
-**macOS Keychain (default, nothing to install).** Leave `SECRET_CMD` empty. Save a key with `system/secret set <name>` in the Terminal app. This is the simplest choice and works with the schedule.
+- `pass`: save a key with `pass insert gtm-os/<name>`, then set `SECRET_CMD='pass show gtm-os/{handle} | head -n 1'`.
+- `secret-tool` (GNOME Keyring or KWallet): save a key with `secret-tool store --label=<name> service gtm-os account <name>`, then set `SECRET_CMD='secret-tool lookup service gtm-os account {handle}'`.
 
 **1Password CLI (recommended if you already use 1Password).**
 
@@ -178,7 +133,59 @@ Some tools need an API key. GTM OS never keeps keys in its files. It reads them 
 
 Keycard works best for sessions you start yourself. For scheduled jobs, the Keychain or 1Password is the tested path.
 
-## 5. Run the doctor
+## 5. Run /setup
+
+In Claude Code, type:
+
+```
+/setup
+```
+
+It asks what product you do go-to-market for and turns the name into a short one (lowercase, hyphens, like `acme-cloud`). Then it asks one question: **"Are you using hosted Quiver (QuiverGTM.dev)?"**
+
+### If you use hosted Quiver
+
+1. Sign up at [https://www.quivergtm.dev/](https://www.quivergtm.dev/). It is self-serve.
+2. Finish Quiver's onboarding there. It builds your product context (positioning, audience, voice, words to avoid) and your competitor list, so `/setup` does not ask you about those.
+3. Back in Claude Code, paste your workspace URL when `/setup` asks. It looks like `https://<workspace>.quivergtm.dev`.
+4. Copy your workspace's Quiver API key. It is in your Quiver workspace settings. If it has moved, check [Quiver's docs](https://www.quivergtm.dev/docs).
+5. `/setup` gives you a line to paste into the **Terminal app** (not into Claude). It looks like this, with your real folder and product name:
+
+   ```
+   cd ~/gtm-os && system/secret set quiver-acme-cloud
+   ```
+
+   It asks for the key without showing it. Paste the key, press Return. Claude never sees it.
+6. `/setup` gives you a second line for the Terminal app. It connects Quiver to Claude Code, reading the key you just saved so you do not paste it again:
+
+   ```
+   cd ~/gtm-os && claude mcp add --transport http quiver-acme-cloud "https://<workspace>.quivergtm.dev/api/mcp" --header "Authorization: Bearer $(system/secret get quiver-acme-cloud)"
+   ```
+
+   This writes the Quiver API key in plain text into your Claude Code settings file (`~/.claude.json` in your home folder). It stays on this computer and is not in the `gtm-os` folder. GTM OS keeps no keys in this repo. If you rotate the Quiver API key, save the new one with `system/secret set quiver-acme-cloud` and run this line again.
+7. `/setup` checks the connection with `system/store context acme-cloud`. **Success looks like:** your product context printed back. If it says `Quiver unreachable`, the URL or key is wrong; see [troubleshooting.md](troubleshooting.md#quiver-unreachable).
+
+With Quiver, the `competitor-watch` job is skipped, because Quiver watches your competitors and keeps the change logs.
+
+### If you do not use Quiver
+
+`/setup` interviews you, one section at a time, and writes five files in `profile/<your-product>/`:
+
+- `product.md`: what it is, who it is for, the category, the one-line pitch.
+- `audience.md`: who buys and uses it, what they struggle with, where they gather online.
+- `voice.md`: how you want to sound, words to use, and a list of words to avoid.
+- `competitors.md`: three to five competitors, each with the pages worth watching: homepage, pricing, changelog, docs, blog, careers, GitHub. Claude can look these up for you and confirm them with you.
+- `sources.md`: communities, subreddits, newsletters, events, and the words people use for the problem you solve.
+
+"I don't know yet" is a fine answer. You can edit any of these files later, or ask Claude to.
+
+**Success looks like:** `/setup` runs `system/store context <your-product>` and prints the whole profile. If it lists `missing: profile/...`, that file still needs answers.
+
+### Pick your jobs
+
+`/setup` turns on five jobs by default and explains each in one line: `competitor-watch`, `rival-intel`, `community-signals`, `weekly-report`, and `kb-health`. It offers the rest too. The full list is in the [README](../README.md). Each daily job uses part of your Claude plan, so starting with these five is a good idea.
+
+## 6. Run the doctor
 
 In Claude Code, ask "run the doctor", or type the command yourself:
 
@@ -190,7 +197,7 @@ It prints one line per check: `ok`, `warn`, or `fix`. Each `fix` line says what 
 
 **Success looks like:** no `fix` lines. A `warn` line is worth reading but does not block you. One common warning: your schedule may use a lot of your Claude plan. Fewer daily jobs, or the cheaper model, solves it.
 
-## 6. Run your first job by hand
+## 7. Run your first job by hand
 
 Every job runs by hand with one command, schedule or not.
 
@@ -221,7 +228,7 @@ It shows any decisions the job left, numbered. Answer in plain words: "yes to 1,
 
 If a job fails, `/morning` shows it first and Claude fixes it. To rerun a job the same day, put `FORCE=1` in front: `FORCE=1 system/run-job rival-intel`.
 
-## 7. Turn on the schedule
+## 8. Turn on the schedule
 
 ```
 system/schedule install
@@ -237,13 +244,13 @@ system/schedule list
 
 Jobs run only while your computer is awake. A run missed while it slept happens once when it wakes. Nothing starts before the quiet hour in `os.conf` (`QUIET_UNTIL`, 9 in the morning by default). To turn the schedule off: `system/schedule remove`.
 
-## 8. Connect optional tools, one at a time
+## 9. Connect optional tools, one at a time
 
 Every job works with Claude's built-in web search and fetch. Optional tools add richer sources: social listening, Product Hunt, your analytics, a CRM, meeting notes, an issue tracker. [connectors.md](connectors.md) lists them per job and how to connect each.
 
 Connect one, run the job that uses it by hand, and read the report before adding the next. That way you know what each tool added.
 
-## 9. Your first week
+## 10. Your first week
 
 - **Each morning:** open GTM OS and type `/morning`. Most days take 5 to 10 minutes. Failed jobs are fixed before you see the list.
 - **Day 1 and 2:** `rival-intel` is quiet or short until `competitor-watch` has two days of pages to compare. `community-signals` starts finding threads right away.

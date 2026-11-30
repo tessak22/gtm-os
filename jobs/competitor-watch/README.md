@@ -65,14 +65,15 @@ A change is a field whose value really moved: a new price, a new tier, a rewritt
 
 By default the session reads each page with the harness's built-in web fetch and fills in the schema for its type (`schemas/<type>.json`).
 
-For steadier results on pages that need JavaScript, you can switch extraction to the Tabstack API, which takes the same schemas. Optional, never required:
+For steadier results on pages that need JavaScript, you can switch extraction to a web extraction API that takes a URL and a JSON schema (the same schemas) and returns matching JSON. Optional, never required:
 
 ```
 # os.conf
-EXTRACT_BACKEND="tabstack"
+EXTRACT_BACKEND="api"
+EXTRACT_API_URL="<your provider's extract endpoint>"
 ```
 
-Then store the key: `system/secret set tabstack-api-key`. The job calls the API itself before the session starts, and the session only retries the pages that failed.
+Then store the key: `system/secret set extract-api-key`. See `docs/connectors.md` for the request shape. The job calls the API itself before the session starts, and the session only retries the pages that failed.
 
 ## With hosted Quiver
 
@@ -80,7 +81,7 @@ Hosted Quiver ([QuiverGTM.dev](https://www.quivergtm.dev/)) watches competitors 
 
 ## Files
 
-- `job.sh`: schedule, the page list and Tabstack extraction (`PRE`), and the compare and save step (`POST`)
+- `job.sh`: schedule, the page list and API extraction (`PRE`), and the compare and save step (`POST`)
 - `SKILL.md`: what the session does for each page
 - `parse-competitors.sh`: turns `competitors.md` into a page list
 - `diff.sh` and `noise.jq`: the field-level compare and the noise rules

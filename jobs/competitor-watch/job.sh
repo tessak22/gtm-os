@@ -19,7 +19,7 @@ CW_RUN_TS="${CW_RUN_TS:-$(date -u +%Y%m%dT%H%M%SZ)}"
 CW_RUN_DIR="$CW_STATE/competitor-watch/$CW_RUN_TS/$CW_PRODUCT"
 CW_KNOW="$CW_ROOT/knowledge/competitors/$CW_PRODUCT"
 CW_BACKEND="${EXTRACT_BACKEND:-web}"
-CW_API="https://api.tabstack.ai/v1/extract/json"
+CW_API="${EXTRACT_API_URL:-}"
 
 if [ "${GTM_STORE_MODE:-files}" = quiver ]; then
   NO_SESSION=1
@@ -27,8 +27,8 @@ if [ "${GTM_STORE_MODE:-files}" = quiver ]; then
 else
 
 FAIL_HINT="Check profile/${CW_PRODUCT}/competitors.md and that each listed page loads in a browser."
-if [ "$CW_BACKEND" = tabstack ]; then
-  NEEDS_SECRETS=(tabstack-api-key)
+if [ "$CW_BACKEND" = api ]; then
+  NEEDS_SECRETS=(extract-api-key)
 fi
 
 PROMPT="Run competitor-watch for product ${CW_PRODUCT}, headless. Read jobs/competitor-watch/SKILL.md \
@@ -49,14 +49,15 @@ ALLOWED_TOOLS=(
 # Repo-relative form of a path, for prompts and messages.
 cw_rel() { printf '%s' "${1#"$CW_ROOT"/}"; }
 
-# cw_tabstack_extract <key> <slug> <type> <url>: one page through Tabstack /extract/json.
+# cw_api_extract <key> <slug> <type> <url>: one page through the extraction API at EXTRACT_API_URL.
+# The API takes a JSON body {url, json_schema} and returns JSON that matches the schema.
 # Prints a failure reason and returns 1 on failure. The key goes to curl on stdin, never argv.
-cw_tabstack_extract() {
+cw_api_extract() {
   local key="$1" slug="$2" type="$3" url="$4" body out code
   if [ ! -f "$CW_JOB/schemas/$type.json" ]; then echo "no schema for type $type"; return 1; fi
   body="$(mktemp)"; out="$(mktemp)"
   jq -n --arg url "$url" --slurpfile schema "$CW_JOB/schemas/$type.json" \
-    '{url: $url, json_schema: $schema[0], nocache: true}' > "$body"
+    '{url: $url, json_schema: $schema[0]}' > "$body"
   code="$(printf 'Authorization: Bearer %s\n' "$key" \
     | "${GTM_CURL:-curl}" -sS --max-time 180 -X POST \
         -H 'Content-Type: application/json' -H @- \
@@ -107,20 +108,26 @@ PRE() {
   printf '%s\n' "$pages"
   echo
 
-  if [ "$CW_BACKEND" != tabstack ]; then
+  if [ "$CW_BACKEND" != api ]; then
     echo "Extraction backend: web. Fetch and extract every page above."
     return 0
   fi
 
-  if ! key="$("$CW_ROOT/system/secret" get tabstack-api-key 2>/dev/null)" || [ -z "$key" ]; then
-    echo "Extraction backend: tabstack, but system/secret could not read tabstack-api-key."
+  if [ -z "$CW_API" ]; then
+    echo "Extraction backend: api, but EXTRACT_API_URL is not set in os.conf."
     echo "Fetch and extract every page above with web fetch, and add one decision:"
-    echo "Set the tabstack-api-key secret (system/secret set tabstack-api-key), then rerun?"
+    echo "Set EXTRACT_API_URL in os.conf to your extraction API's endpoint, then rerun?"
+    return 0
+  fi
+  if ! key="$("$CW_ROOT/system/secret" get extract-api-key 2>/dev/null)" || [ -z "$key" ]; then
+    echo "Extraction backend: api, but system/secret could not read extract-api-key."
+    echo "Fetch and extract every page above with web fetch, and add one decision:"
+    echo "Set the extract-api-key secret (system/secret set extract-api-key), then rerun?"
     return 0
   fi
   while IFS="$(printf '\t')" read -r slug name type url; do
     [ -n "$slug" ] || continue
-    if reason="$(cw_tabstack_extract "$key" "$slug" "$type" "$url")"; then
+    if reason="$(cw_api_extract "$key" "$slug" "$type" "$url")"; then
       done_list="${done_list}  ${slug} ${type}
 "
     else
@@ -131,7 +138,7 @@ PRE() {
 $pages
 EOF
   key=""
-  echo "Extraction backend: tabstack. The job already extracted these pages; do not fetch them again:"
+  echo "Extraction backend: api. The job already extracted these pages; do not fetch them again:"
   printf '%s' "${done_list:-  (none)
 }"
   if [ -n "$failed" ]; then

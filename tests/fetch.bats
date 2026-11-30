@@ -6,6 +6,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   setup_repo
+  fake_dns
   export CALLS="$BATS_TEST_TMPDIR/curl-calls"
   : > "$CALLS"
   # Fake curl: logs its argv (one call per line), writes headers to the -D file, prints the body.
@@ -97,6 +98,108 @@ body() { export FAKE_BODY="$BATS_TEST_TMPDIR/body"; printf "$1" > "$FAKE_BODY"; 
   : > "$CALLS"
   FAKE_STATUS=302 FAKE_LOCATION="file:///etc/passwd" run "$GTM_ROOT/system/fetch" "https://example.com/"
   [ "$status" -eq 2 ]
+}
+
+@test "fetch refuses a name that resolves to a local, private, CGNAT, or unique-local address" {
+  for pair in "127.0.0.1.nip.io 127.0.0.1" "ten.nip.test 10.1.2.3" "cgnat.test 100.64.1.1" "meta.test 169.254.169.254" \
+              "zero.test 0.0.0.0" "rfc.test 172.20.0.1" "home.test 192.168.0.10" "ula.test fd12:3456::1" \
+              "loop6.test ::1" "ll6.test fe80::1" "mapped.test ::ffff:127.0.0.1"; do
+    # shellcheck disable=SC2086 # host and address, split on purpose
+    set -- $pair
+    printf '%s %s\n' "$1" "$2" > "$FAKE_DNS"
+    run "$GTM_ROOT/system/fetch" "http://$1:9/"
+    [ "$status" -eq 2 ] || { echo "accepted: $pair ($output)"; return 1; }
+    [[ "$output" == *"private, loopback, or link-local"* ]]
+  done
+  # One local address among public ones is enough to refuse.
+  printf 'mixed.test 93.184.215.14\nmixed.test 127.0.0.1\n' > "$FAKE_DNS"
+  run "$GTM_ROOT/system/fetch" "https://mixed.test/"
+  [ "$status" -eq 2 ]
+  [ "$(calls)" -eq 0 ]
+}
+
+@test "fetch pins curl to the checked address" {
+  run "$GTM_ROOT/system/fetch" "https://example.com/page"
+  [ "$status" -eq 0 ]
+  tr '\037' '\n' < "$CALLS" | grep -qx -- '--resolve'
+  tr '\037' '\n' < "$CALLS" | grep -qx 'example.com:443:93.184.215.14'
+  : > "$CALLS"
+  printf 'six.test 2606:4700::1111\n' > "$FAKE_DNS"
+  run "$GTM_ROOT/system/fetch" "http://six.test:8080/"
+  [ "$status" -eq 0 ]
+  tr '\037' '\n' < "$CALLS" | grep -qx 'six.test:8080:\[2606:4700::1111\]'
+}
+
+@test "fetch checks and pins every redirect hop by address" {
+  printf 'evil.test 127.0.0.1\n' > "$FAKE_DNS"
+  FAKE_STATUS=302 FAKE_LOCATION="http://evil.test:9/admin" run "$GTM_ROOT/system/fetch" "https://example.com/"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"refused redirect to http://evil.test:9/admin"* ]]
+  [ "$(calls)" -eq 1 ]
+
+  : > "$CALLS"
+  printf 'next.test 203.0.113.7\n' > "$FAKE_DNS"
+  printf '301 https://next.test/b\n200\n' > "$BATS_TEST_TMPDIR/seq"
+  FAKE_SEQ="$BATS_TEST_TMPDIR/seq" run "$GTM_ROOT/system/fetch" "http://example.com/a"
+  [ "$status" -eq 0 ]
+  sed -n 1p "$CALLS" | tr '\037' '\n' | grep -qx 'example.com:80:93.184.215.14'
+  sed -n 2p "$CALLS" | tr '\037' '\n' | grep -qx 'next.test:443:203.0.113.7'
+}
+
+@test "fetch fails, without fetching, when the host does not resolve" {
+  printf 'gone.test none\n' > "$FAKE_DNS"
+  run "$GTM_ROOT/system/fetch" "https://gone.test/"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"did not resolve"* ]]
+  [ "$(calls)" -eq 0 ]
+}
+
+@test "fetch refuses a host with a trailing dot" {
+  run "$GTM_ROOT/system/fetch" "https://example.com./"
+  [ "$status" -eq 2 ]
+  [ "$(calls)" -eq 0 ]
+}
+
+# PATH with every command we have except the named ones (fakes included).
+path_without() {
+  local dir f name keep="$BATS_TEST_TMPDIR/pathless"
+  mkdir -p "$keep"
+  IFS=: read -r -a dirs <<< "$PATH"
+  for dir in "${dirs[@]}"; do
+    [ -d "$dir" ] || continue
+    for f in "$dir"/*; do
+      name="$(basename "$f")"
+      [ -x "$f" ] && [ ! -d "$f" ] || continue
+      case " $* " in *" $name "*) continue ;; esac
+      [ -e "$keep/$name" ] || ln -s "$f" "$keep/$name"
+    done
+  done
+  echo "$keep"
+}
+
+@test "without dig, fetch resolves with getent; with no resolver at all it checks by name only" {
+  fake_bin getent 'echo "10.9.8.7       STREAM ${!#}"; echo "10.9.8.7       DGRAM"'
+  PATH="$(path_without dig)" run "$GTM_ROOT/system/fetch" "https://intranet.test/"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"(10.9.8.7)"* ]]
+  rm -rf "$BATS_TEST_TMPDIR/pathless"
+  PATH="$(path_without dig getent host python3)" run "$GTM_ROOT/system/fetch" "https://example.com/"
+  [ "$status" -eq 0 ]
+  [ "$(tr '\037' '\n' < "$CALLS" | grep -cx -- '--resolve')" -eq 0 ]
+  PATH="$(path_without dig getent host python3)" run "$GTM_ROOT/system/fetch" "http://localhost/"
+  [ "$status" -eq 2 ]
+}
+
+@test "urlcheck_ip_public sorts public and non-public addresses" {
+  . "$GTM_ROOT/system/lib/urlcheck.sh"
+  for a in 93.184.215.14 8.8.8.8 100.63.255.255 100.128.0.1 172.15.0.1 172.32.0.1 2606:4700::1111 2001:4860:4860::8888; do
+    urlcheck_ip_public "$a" || { echo "refused public $a"; return 1; }
+  done
+  for a in 127.0.0.1 10.0.0.1 172.16.0.1 172.31.255.255 192.168.1.1 169.254.1.1 100.64.0.1 100.127.255.255 \
+           0.0.0.0 224.0.0.1 255.255.255.255 ::1 :: ::ffff:10.0.0.1 0:0:0:0:0:0:0:1 fc00::1 fdff::1 fe80::1 \
+           FE80::1%en0 fec0::1 ff02::1 1.2.3 1.2.3.4.5 01.2.3.4; do
+    ! urlcheck_ip_public "$a" || { echo "allowed $a"; return 1; }
+  done
 }
 
 @test "fetch stops after five redirects and fails on an error status" {

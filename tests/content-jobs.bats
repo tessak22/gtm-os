@@ -144,7 +144,7 @@ draft() {
 }
 
 @test "content-recycle raises due stages once and records them after the run" {
-  export CHECK='if [ "${NO_SESSION:-0}" = 1 ]; then WORK; else PRE; POST; fi'
+  export CHECK='if [ "${NO_SESSION:-0}" = 1 ]; then WORK; else PRE; REPORTS=outputs/reports/r.md POST; fi'
   run source_job content-recycle 2026-12-04
   [ "$output" = "content-recycle acme-api: nothing new (threshold 1)." ]
 
@@ -167,6 +167,37 @@ draft() {
   # Next stage uses the next unused format.
   run source_job content-recycle 2026-12-23
   [[ "$output" == *$'twoweeks\t6w\tcommunity answer'* ]]
+}
+
+@test "content-recycle records nothing when the run saved no report or artifact" {
+  draft twoweeks 2026-11-10 true
+  export CHECK='PRE >/dev/null; REPORTS="" ARTIFACTS="" POST'
+  run source_job content-recycle 2026-12-04
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no report or artifact saved; stages not recorded"* ]]
+  [ ! -s "$GTM_STATE_ROOT/content-recycle/acme-api.tsv" ]
+  export CHECK='PRE >/dev/null; ARTIFACTS="https://acme.quivergtm.dev/artifacts/abc" POST'
+  run source_job content-recycle 2026-12-04
+  grep -q $'^twoweeks\t2w\tthread' "$GTM_STATE_ROOT/content-recycle/acme-api.tsv"
+}
+
+@test "os-health reads each job's real NEEDS_SECRETS, not a text match" {
+  mkdir -p "$GTM_ROOT/jobs/needs-key" "$GTM_ROOT/jobs/maybe-key"
+  printf 'SCHEDULE="weekly 1 09:00"\nNEEDS_SECRETS=(demo-api-key)\nPROMPT="x"\n' > "$GTM_ROOT/jobs/needs-key/job.sh"
+  # A key named in the file that this configuration does not need.
+  printf 'SCHEDULE="weekly 1 09:00"\nif [ "${EXTRACT_BACKEND:-web}" = premium ]; then\n  NEEDS_SECRETS=(premium-api-key)\nfi\nPROMPT="x"\n' > "$GTM_ROOT/jobs/maybe-key/job.sh"
+  cat > "$GTM_ROOT/system/secret" <<'EOF2'
+#!/usr/bin/env bash
+[ "$1" = check ] && [ "$2" = demo-api-key ]
+EOF2
+  chmod +x "$GTM_ROOT/system/secret"
+  export CHECK='oh_secrets'
+  ENABLED_JOBS="needs-key maybe-key competitor-watch" PRODUCTS="acme-api" EXTRACT_BACKEND=web run source_job os-health
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok needs-key: demo-api-key"* ]]
+  [[ "$output" != *"premium-api-key"* ]]
+  ENABLED_JOBS="maybe-key" PRODUCTS="acme-api" EXTRACT_BACKEND=premium run source_job os-health
+  [[ "$output" == *"MISSING maybe-key: premium-api-key"* ]]
 }
 
 @test "kb-health points at the shared kb-health skill" {

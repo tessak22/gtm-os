@@ -7,7 +7,9 @@
 #   - no request body, no custom headers (the User-Agent is always "gtm-os"), no cookies
 #   - no reading or writing local files (curl runs with -q, so ~/.curlrc is ignored)
 #   - redirects are followed here, at most 5, and every target passes the same URL check
-#   - loopback, link-local, private-network, and numeric-only hosts are refused
+#   - loopback, link-local, private-network, CGNAT, and numeric-only hosts are refused, by name and
+#     by every address the name resolves to; curl then connects only to the checked address
+#     (--resolve), so a second DNS answer cannot point it somewhere else (system/lib/urlcheck.sh)
 # Before printing, the text is cleaned: invisible and bidirectional control characters are
 # removed, compatibility forms (fullwidth, math letters) are folded to plain letters, and
 # Cyrillic or Greek lookalikes inside otherwise Latin words become Latin. A long body is cut
@@ -22,6 +24,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib/urlcheck.sh
+. "$HERE/lib/urlcheck.sh"
 
 die() { echo "fetch: $1" >&2; exit "${2:-2}"; }
 
@@ -43,63 +47,6 @@ fi
 [ "$#" -eq 1 ] || die "usage: system/fetch <url> (exactly one http or https URL, nothing else)"
 URL="$1"
 
-# check_url <url>: exit 0 when the URL is a plain public http(s) URL. Prints the reason otherwise.
-check_url() {
-  local u="$1" rest authority host port last lc oct
-  local -a o
-  [ "${#u}" -le 2048 ] || { echo "URL longer than 2048 characters"; return 1; }
-  case "$u" in -*) echo "options are not allowed, only a URL"; return 1 ;; esac
-  case "$u" in *$'\n'*|*$'\r'*) echo "URL holds a line break"; return 1 ;; esac
-  if printf '%s' "$u" | LC_ALL=C grep -q '[[:space:][:cntrl:]\\]'; then
-    echo "URL holds spaces, control characters, or backslashes"; return 1
-  fi
-  # LC_ALL=C: bytes, so non-ASCII hosts never slip past the character classes below.
-  if ! printf '%s' "$u" | LC_ALL=C grep -qE '^https?://[^/?#]+([/?#].*)?$'; then
-    echo "only http:// and https:// URLs are allowed"; return 1
-  fi
-  rest="${u#*://}"
-  authority="${rest%%[/?#]*}"
-  case "$authority" in *@*) echo "user names and passwords in URLs are not allowed"; return 1 ;; esac
-  case "$authority" in \[*) echo "IP address hosts are not allowed"; return 1 ;; esac
-  host="${authority%%:*}"
-  if [ "$host" != "$authority" ]; then
-    port="${authority#*:}"
-    [[ "$port" =~ ^[0-9]{1,5}$ ]] || { echo "bad port"; return 1; }
-  fi
-  lc="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
-  lc="${lc%.}"
-  [ -n "$lc" ] || { echo "no host"; return 1; }
-  if ! printf '%s' "$lc" | LC_ALL=C grep -qE '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$'; then
-    echo "host '$host' is not a plain domain name"; return 1
-  fi
-  case "$lc" in
-    localhost|*.localhost|*.local|*.internal|*.home.arpa|*.lan)
-      echo "local hosts are not allowed"; return 1 ;;
-  esac
-  if [[ "$lc" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    IFS=. read -r -a o <<< "$lc"
-    for oct in "${o[@]}"; do
-      if [ "${#oct}" -gt 1 ] && [ "${oct:0:1}" = 0 ]; then echo "IP address with leading zeros"; return 1; fi
-      [ "$oct" -le 255 ] || { echo "bad IP address"; return 1; }
-    done
-    if [ "${o[0]}" -eq 0 ] || [ "${o[0]}" -eq 10 ] || [ "${o[0]}" -eq 127 ] || [ "${o[0]}" -ge 224 ] ||
-       { [ "${o[0]}" -eq 169 ] && [ "${o[1]}" -eq 254 ]; } ||
-       { [ "${o[0]}" -eq 172 ] && [ "${o[1]}" -ge 16 ] && [ "${o[1]}" -le 31 ]; } ||
-       { [ "${o[0]}" -eq 192 ] && [ "${o[1]}" -eq 168 ]; } ||
-       { [ "${o[0]}" -eq 100 ] && [ "${o[1]}" -ge 64 ] && [ "${o[1]}" -le 127 ]; }; then
-      echo "private, loopback, and link-local addresses are not allowed"; return 1
-    fi
-    return 0
-  fi
-  # A name must end in a letter-only (or punycode) top-level label. This refuses numeric and
-  # hex host forms such as 2130706433 or 0x7f.1 that curl would treat as an IP address.
-  last="${lc##*.}"
-  if ! [[ "$last" =~ ^[a-z]{2,63}$ ]] && ! [[ "$last" =~ ^xn--[a-z0-9-]+$ ]]; then
-    echo "host '$host' has no valid top-level domain"; return 1
-  fi
-  return 0
-}
-
 # resolve <base-url> <location>: the absolute URL a redirect points at.
 resolve() {
   local base="$1" loc="$2" scheme rest authority path
@@ -118,7 +65,20 @@ resolve() {
   esac
 }
 
-if ! why="$(check_url "$URL")"; then die "refused: $why"; fi
+# check <url>: urlcheck, setting PIN; refuses (exit 2) a non-public URL, fails (exit 1) one whose
+# host does not resolve.
+PIN=""
+check() {
+  local out rc
+  out="$(urlcheck "$1")"
+  rc=$?
+  case "$rc" in
+    0) PIN="$out"; return 0 ;;
+    4) die "$2${1%%\?*}: $out" 1 ;;
+    *) die "$3$out" ;;
+  esac
+}
+check "$URL" "request to " "refused: "
 
 tmp="$(mktemp -d)" || die "could not make a temp folder" 1
 trap 'rm -rf "$tmp"' EXIT
@@ -129,7 +89,9 @@ hops=0
 current="$URL"
 while :; do
   : > "$tmp/headers"
-  curl -q -sS --globoff --proto '=http,https' --max-redirs 0 \
+  pin_args=()
+  [ -z "$PIN" ] || pin_args=(--resolve "$PIN")
+  curl -q -sS --globoff --proto '=http,https' --max-redirs 0 ${pin_args[@]+"${pin_args[@]}"} \
     --connect-timeout 10 --max-time "$TIMEOUT" --compressed \
     -A 'gtm-os' -D "$tmp/headers" -o - --url "$current" 2>"$tmp/err" |
     head -c "$((DL_CAP + 1))" > "$tmp/body"
@@ -147,7 +109,7 @@ while :; do
       loc="$(awk 'tolower($1) == "location:" { sub(/^[^:]*:[ \t]*/, ""); sub(/\r$/, ""); l = $0 } END { print l }' "$tmp/headers")"
       [ -n "$loc" ] || die "HTTP $status with no Location header" 1
       next_url="$(resolve "$current" "$loc")"
-      if ! why="$(check_url "$next_url")"; then die "refused redirect to ${next_url%%\?*}: $why"; fi
+      check "$next_url" "redirect to " "refused redirect to ${next_url%%\?*}: "
       current="$next_url"
       continue ;;
     2??) break ;;
