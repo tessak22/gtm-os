@@ -19,7 +19,7 @@
 # Exit: 0 ok (no records prints nothing), 2 bad usage.
 set -uo pipefail
 
-usage() { sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # _days DATE: days since 1970-01-01 for a YYYY-MM-DD date (BSD date, then GNU date); empty if unreadable.
 _days() {
@@ -45,7 +45,10 @@ rows() {
         if (!done) exit
         st = (f["status"] == "" ? "new" : f["status"]); w = (f["work"] == "" ? "none" : f["work"])
         th = (f["theme"] == "" ? "other" : f["theme"]); pub = (f["public"] == "" ? "no" : f["public"])
-        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", st, f["type"], th, substr(f["date"], 1, 10), w, pub, file, f["title"]
+        # Every field non-empty: read with a tab IFS collapses empty fields and shifts the rest.
+        ty = (f["type"] == "" ? "unknown" : f["type"]); dt = (f["date"] == "" ? "none" : substr(f["date"], 1, 10))
+        ti = (f["title"] == "" ? "untitled" : f["title"])
+        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", st, ty, th, dt, w, pub, file, ti
       }
     ' "$f"
   done
