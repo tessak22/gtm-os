@@ -19,7 +19,7 @@ A strategy file says what stage the company is in, which numbers matter at that 
 2. **Measures.** Pick three to six measures for that stage from [stages.md](stages.md).
 3. **Baselines.** Read the newest `weekly-report` and `journey-audit` reports through the store (`system/store prior-report <product> <job>`) and take each measure's current value with its source.
 4. **Targets and bets.** Ask the person for each target and the bet behind it. Write them in the format in [strategy-format.md](strategy-format.md).
-5. **Save.** Files mode: write `profile/<product>/strategy.md`. Quiver mode: `save_artifact` titled `Strategy and Targets` (update it on a rerun), tagged `strategy` and the product.
+5. **Save.** Files mode: replace the whole of `profile/<product>/strategy.md` with the format, without the `<!-- fill me in -->` line (the reports treat a file that still has it as unwritten). Quiver mode: `save_artifact` titled `Strategy and Targets` (update it on a rerun), tagged `strategy` and the product.
 
 ## Rules, and why
 

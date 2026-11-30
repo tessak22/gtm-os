@@ -28,4 +28,4 @@ Rules for the table:
 
 - Measure names match the report rows: the five names in `jobs/weekly-report/metrics.md`, "<Stage> to <next stage> conversion", "Median time to value (hours)", "Journey audit score", or a count the person tracks by hand (say where).
 - A blank target cell means no target for that period. The reports show "target: unknown" there.
-- Targets count from the Written date. When the person updates a target, change the Written date and keep the old file in git history.
+- Targets count from the Written date. Changing the Written date restarts every target in the table, so on a rerun confirm or reset each row with the person before you change it. Keep the old file in git history.

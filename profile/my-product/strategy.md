@@ -14,7 +14,7 @@ Why this stage:
 | Measure | Baseline | Baseline source | 30-day target | 90-day target | 365-day target |
 |---|---|---|---|---|---|
 | New developers from new accounts | | | | | |
-| First Impression to First Value conversion | | | | | |
+| Onboarding Setup to First Value conversion | | | | | |
 | Median time to value (hours) | | | | | |
 
 ## Bets
