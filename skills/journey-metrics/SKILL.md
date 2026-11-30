@@ -10,13 +10,13 @@ Measures the seven journey stages from product and site events. It reports numbe
 ## Inputs
 
 - `product`: one of the products in `os.conf` (ask if there is more than one and none was named).
-- Period: default the 28 days ending 28 days before today, so every cohort has had its full window.
+- Period: the last 4 complete calendar-week cohorts that have had the full window, against the 4 cohort weeks before them ([method.md](method.md)).
 - Unit: the account when teams use the product, the developer otherwise. Ask once if the context does not say.
 
 ## Steps
 
 0. **Context:** `system/store context <product>`. Stop and pass the message on if it exits 3 or 4.
-1. **Map stages to events.** One milestone event per stage, from the product's tracking plan (files: `outputs/tracking-plan-<product>.md`; Quiver: the newest "Tracking Plan" artifact), else the defaults in `skills/job-conventions/journey.md`. Confirm the map with the person in one line.
+1. **Map stages to events.** One milestone event per stage, from the product's tracking plan (files: `outputs/tracking-plan-<product>.md`; Quiver: the newest "Tracking Plan" artifact), else the `## Developer journey` section of the audience in the context, else the defaults in `skills/job-conventions/journey.md`. Confirm the map with the person in one line.
 2. **Check each event exists** with a count for the period.
 3. **Compute** conversion, time in stage, and time to value with [method.md](method.md).
 4. **Find the leak** and list the gaps, then save and decide.
@@ -26,9 +26,9 @@ Measures the seven journey stages from product and site events. It reports numbe
 1. **No analytics connector, no numbers.** Say "This needs a read-only analytics connector (see docs/connectors.md)" and stop. Never estimate a conversion. Why: a guessed funnel looks exactly like a measured one once it is written down.
 2. **Use the seven stages in order, with their names.** Why: every report in GTM OS shares one journey.
 3. **A stage with no event is "no event", never filled in from its neighbors.** An event with a zero count is reported as zero, with a note. Why: an interpolated stage invents a conversion.
-4. **Only cohorts that have had the full window count.** Younger cohorts are left out and listed. Why: counting people who have not had time to convert as non-converters makes every recent week look worse.
+4. **Only units that have had the full window count:** whole cohorts, and within them each unit's window from its arrival at the stage ([method.md](method.md)). Younger cohorts are left out and listed. Why: counting people who have not had time to convert as non-converters makes every recent week look worse.
 5. **Rows with fewer than 30 in the denominator show their numbers with "n under 30, not compared".** Why: small samples swing on noise.
-6. **Never mix units across stages.** Why: accounts and developers convert at different rates.
+6. **Never mix units across stages.** The one labeled exception is Discovery, counted per visit. Why: accounts and developers convert at different rates.
 7. **Report facts, not causes.** Name the leaking stage and its splits; link any open hypothesis or audit finding about it. Why: a cause the data does not show sends the team to fix the wrong thing.
 8. **Queries read only, aggregates only: counts and medians, never raw rows or personal data.** Why: reports get shared, and the connector must never be changed by this skill.
 9. **Save through the store; decisions use the exact format from `skills/job-conventions/SKILL.md`.** Why: the morning queue parses the line.
