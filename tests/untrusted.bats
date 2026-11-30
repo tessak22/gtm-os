@@ -57,9 +57,9 @@ tools_of() {
 
 @test "web jobs read only what their skills use" {
   local j mode tools
-  for j in rival-intel community-signals prospect-scan sponsorships event-brief content-recycle; do
+  for j in rival-intel community-signals prospect-scan sponsorships event-brief content-recycle journey-audit feedback-loop change-pipeline; do
     for mode in files quiver; do
-      tools="$(tools_of "$j" "$mode")"
+      tools="$(PRODUCT_REPOS=acme/api tools_of "$j" "$mode")"
       [ -n "$tools" ] || continue   # content-recycle with nothing due starts no session
       ! printf '%s\n' "$tools" | grep -qxE 'Read\(outputs/\*\*\)|Grep\(\./\*\*\)' || { echo "$j ($mode): broad outputs read or repo-wide grep"; return 1; }
       if [ "$j" != sponsorships ]; then
@@ -92,8 +92,8 @@ tools_of() {
 }
 
 @test "every web job reads its own folder and the shared skills" {
-  for j in rival-intel community-signals event-brief prospect-scan sponsorships content-recycle social-pipeline weekly-report leadership-report; do
-    tools="$(tools_of "$j" quiver)"   # quiver mode always starts a session
+  for j in rival-intel community-signals event-brief prospect-scan sponsorships content-recycle social-pipeline weekly-report leadership-report journey-audit feedback-loop change-pipeline; do
+    tools="$(PRODUCT_REPOS=acme/api tools_of "$j" quiver)"   # quiver mode always starts a session
     printf '%s\n' "$tools" | grep -qx "Read(jobs/$j/\*\*)" || { echo "$j: own folder"; return 1; }
     printf '%s\n' "$tools" | grep -qx 'Read(skills/\*\*)' || { echo "$j: skills"; return 1; }
   done

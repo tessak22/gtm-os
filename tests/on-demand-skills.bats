@@ -3,7 +3,7 @@
 
 ROOT="$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)"
 
-ON_DEMAND="blog-author external-publication-editor writing-clearly-and-concisely content-publish content-distribute content-performance competitor-teardown trace tech-writing changelog readme-writer docs-review accuracy-review"
+ON_DEMAND="blog-author external-publication-editor writing-clearly-and-concisely content-publish content-distribute content-performance competitor-teardown trace tech-writing changelog readme-writer docs-review accuracy-review tracking-plan journey-metrics"
 
 @test "every on-demand skill has name and description front matter" {
   for s in $ON_DEMAND; do
