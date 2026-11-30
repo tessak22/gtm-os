@@ -23,7 +23,7 @@ A touchpoint is something a contact at the account did before the opportunity's 
 | Content viewed | Page views matched to published content (files mode `outputs/drafts/` with `published: true`; Quiver `list_content`) |
 | Event attended or talk seen | CRM campaign or event membership, when the CRM records it |
 | Community thread answered | Threads from `community-signals` reports the person replied to, matched by account only when the CRM links them |
-| Feedback shipped | Feedback records with status `shipped` or `closed` (`outputs/feedback/<product>/`, or Quiver `Feedback:` entries) whose company matches the account |
+| Feedback shipped | Feedback records with status `shipped`, or `closed` with shipped work (a `shipped:` date and a work link), whose company matches the account (`outputs/feedback/<product>/`, or Quiver `Feedback:` entries). Leave out closed records whose work did not ship |
 
 Pages with no content record are grouped by path section (docs, pricing, blog) and labeled "no content record".
 
