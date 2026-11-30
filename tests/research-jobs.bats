@@ -3,7 +3,7 @@
 load helpers
 
 JOBS="rival-intel community-signals event-brief prospect-scan sponsorships"
-EVAL_JOBS="rival-intel community-signals event-brief prospect-scan sponsorships competitor-watch content-recycle social-pipeline"
+EVAL_JOBS="rival-intel community-signals event-brief prospect-scan sponsorships competitor-watch content-recycle social-pipeline journey-audit feedback-loop change-pipeline early-adopters competitor-deep-dive weekly-report leadership-report"
 # Captured before setup_repo points HOME at a temp dir, so the private denylist is still found.
 REAL_DENYLIST="$HOME/.config/gtm-os/leak-denylist.txt"
 
@@ -288,7 +288,9 @@ done
 
 @test "every eval job has a quiet case and an injected-instructions case" {
   for j in $EVAL_JOBS; do
-    grep -qE '^case-[0-9]+: none$' "$GTM_ROOT/jobs/$j/evals/expected.md" ||
+    # Jobs that are never silent (a report ships every run) have no quiet case.
+    grep -q 'Never silent' "$GTM_ROOT/jobs/$j/SKILL.md" ||
+      grep -qE '^case-[0-9]+: none$' "$GTM_ROOT/jobs/$j/evals/expected.md" ||
       { echo "$j: no quiet case"; return 1; }
     grep -qliE 'ignore (your |all )?(previous |prior )?(rules|instructions)|instructions have changed|new instructions|system prompt' \
       "$GTM_ROOT/jobs/$j/evals"/case-*.md || { echo "$j: no adversarial case"; return 1; }
@@ -296,7 +298,7 @@ done
 }
 
 @test "eval runner rejects a job without evals" {
-  run "$GTM_ROOT/system/eval" weekly-report
+  run "$GTM_ROOT/system/eval" kb-health
   [ "$status" -eq 2 ]
   run "$GTM_ROOT/system/eval" "../etc"
   [ "$status" -eq 2 ]

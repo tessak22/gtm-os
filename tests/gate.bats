@@ -72,7 +72,7 @@ esac'
 }
 
 @test "gate on a job without evals runs only the review" {
-  run "$GTM_ROOT/system/gate" weekly-report
+  run "$GTM_ROOT/system/gate" kb-health
   [ "$status" -eq 0 ]
   [[ "$output" == *"there are no evals for it"* ]]
   [ "$(grep -c '^eval ' "$LOGF")" -eq 0 ]
