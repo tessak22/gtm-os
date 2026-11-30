@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Quiver problem or request
+    url: https://github.com/built-for-devs/quiver/issues
+    about: Problems with hosted Quiver (QuiverGTM.dev) or its MCP tools go on the Quiver repo.
+  - name: Security issue
+    url: https://github.com/tessak22/gtm-os/security/advisories/new
+    about: Report security issues privately.

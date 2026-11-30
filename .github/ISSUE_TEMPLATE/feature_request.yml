@@ -1,0 +1,26 @@
+name: Feature request
+description: "A change to how GTM OS works: the runner, the morning queue, memory, setup, a skill, or the docs."
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The go-to-market task, and where GTM OS gets in the way or falls short today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like it to do
+    validations:
+      required: true
+  - type: textarea
+    id: approval
+    attributes:
+      label: Where the person approves
+      description: GTM OS never posts, sends, spends, or merges on its own. If your idea involves an outward action, which decision should the person answer yes to first?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do instead today (optional)

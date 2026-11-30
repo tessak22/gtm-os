@@ -1,0 +1,47 @@
+name: New job idea
+description: A recurring go-to-market task you would like a scheduled job for.
+labels: [new-job]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A job runs on a schedule, reads public sources or your own context, saves a report, and ends with yes/no decisions. You can also build one yourself: open the repo in Claude Code and type `/add-a-job`.
+  - type: input
+    id: name
+    attributes:
+      label: Suggested name
+      description: Lowercase letters, numbers, and hyphens.
+      placeholder: launch-watch
+  - type: textarea
+    id: task
+    attributes:
+      label: The task it does, and who it is for
+      description: What a marketer, DevRel person, or founder does by hand today that this job would draft for them.
+    validations:
+      required: true
+  - type: dropdown
+    id: cadence
+    attributes:
+      label: How often
+      options: [Daily, Weekly, Monthly, Every few minutes or hours]
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: What it reads
+      description: Public sources, your product context, connectors (analytics, CRM, meeting notes), or the output of other jobs.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What it produces, and the decisions it ends with
+      placeholder: "A list of ... with a source link for each. Decision: add a task to ...?"
+    validations:
+      required: true
+  - type: textarea
+    id: never
+    attributes:
+      label: What it must never do
+      description: These become the job's `Never:` lines.

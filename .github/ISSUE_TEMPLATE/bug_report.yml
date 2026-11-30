@@ -1,0 +1,68 @@
+name: Bug report
+description: A job, skill, or system command did the wrong thing, or failed.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before you paste anything, remove keys, tokens, workspace URLs, and names or emails of real people. Logs and reports can hold them.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Linux]
+    validations:
+      required: true
+  - type: input
+    id: claude-version
+    attributes:
+      label: Claude Code version
+      description: The output of `claude --version`.
+      placeholder: "2.1.0"
+    validations:
+      required: true
+  - type: input
+    id: job
+    attributes:
+      label: Which job, skill, or command
+      description: For example `rival-intel`, `/morning`, or `system/schedule install`.
+      placeholder: rival-intel
+    validations:
+      required: true
+  - type: dropdown
+    id: store
+    attributes:
+      label: Store mode
+      options: ["Local files", "Hosted Quiver (QuiverGTM.dev)"]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran or what you typed in Claude Code, in order.
+      placeholder: |
+        1. FORCE=1 system/run-job rival-intel
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: system/doctor output
+      description: Run `system/doctor` in the repo folder and paste what it prints.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Run log or failure decision (optional)
+      description: The relevant lines from `system/runs show <job>` or the job's log in `state/runs/<job>/`. Redact first.
+      render: text
