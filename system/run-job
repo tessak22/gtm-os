@@ -706,6 +706,14 @@ if [ -n "$DECISIONS" ] || [ -n "$REPORTS" ]; then
       { echo "== $label"; printf '%s\n' "$fails"; } >> "$cres.tmp"
       nfail=$((nfail + $(printf '%s\n' "$fails" | grep -c '^FAIL')))
     fi
+    # Evidence links that no longer load (CHECK_LINKS=off skips this, for offline runs and tests).
+    if [ "$(gtm_conf CHECK_LINKS on)" != off ]; then
+      lfails="$(run_with_timeout 300 "$ROOT/system/checks/links" "$f" 2>/dev/null | grep '^FAIL')"
+      if [ -n "$lfails" ]; then
+        { echo "== $label (links)"; printf '%s\n' "$lfails"; } >> "$cres.tmp"
+        nfail=$((nfail + $(printf '%s\n' "$lfails" | grep -c '^FAIL')))
+      fi
+    fi
   done <<EOF
 $OUT
 $REPORTS

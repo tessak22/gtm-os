@@ -13,6 +13,8 @@ setup_repo() {
   export GTM_CONF="$GTM_ROOT/os.conf"
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME"
+  # Tests never touch the network: no link checks unless a test turns them on.
+  sed -i.bak 's/^CHECK_LINKS=.*/CHECK_LINKS="off"/' "$GTM_CONF" && rm -f "$GTM_CONF.bak"
 }
 
 # Overwrite or add one KEY="value" line in the test os.conf.

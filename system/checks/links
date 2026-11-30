@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Check that the links a report cites actually load: every decision's evidence URL, plus the other
+# http(s) links in the file, up to LINK_CHECK_MAX (default 25) unique URLs.
+#
+# Usage: system/checks/links <file>
+# Prints "FAIL links: <url> (<reason>)" per broken link; exit 1 when any is broken, 0 otherwise.
+# Broken means the page is gone (404, 410), the host does not resolve, or nothing answers in time.
+# Sites that refuse automated requests (401, 403, 429, 999) are not counted as broken.
+# GET only, no request body, fixed User-Agent; the same limits as system/fetch.
+set -uo pipefail
+
+file="${1:-}"
+[ -f "$file" ] || { echo "usage: system/checks/links <file>" >&2; exit 2; }
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../lib/config.sh
+. "$HERE/lib/config.sh"
+gtm_load_conf >/dev/null 2>&1 || true
+max="$(gtm_conf LINK_CHECK_MAX 25)"; [[ "$max" =~ ^[0-9]+$ ]] || max=25
+
+urls="$(grep -oE 'https?://[^][ )|>"'\''`<]+' "$file" | sed -E 's/[.,;:!?]+$//' | awk '!seen[$0]++' | head -n "$max")"
+[ -n "$urls" ] || exit 0
+
+bad=0
+while IFS= read -r u; do
+  [ -n "$u" ] || continue
+  # Example and local hosts are never fetched.
+  case "$u" in *://example.com*|*://*.example.com*|*://example.org*|*://localhost*|*://127.*) continue ;; esac
+  code="$(curl -q -s -o /dev/null -w '%{http_code}' -L --max-redirs 5 --max-time 15 \
+    -A "gtm-os" --proto '=http,https' -r 0-0 -- "$u" 2>/dev/null)"
+  case "$code" in
+    2??|3??|401|403|405|429|999) ;;
+    404|410) echo "FAIL links: $u (page not found, $code)"; bad=1 ;;
+    000|'') echo "FAIL links: $u (no answer: the host did not resolve or timed out)"; bad=1 ;;
+    5??) ;;  # a server error is often temporary; not counted
+    *) ;;
+  esac
+done <<< "$urls"
+exit "$bad"

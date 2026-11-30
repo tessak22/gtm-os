@@ -109,6 +109,7 @@ seed() {
 @test "show: last run, log, trace, tool calls" {
   seed
   run system/runs show alpha
+  echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Last run of alpha for my-product"* ]]
   [[ "$output" == *'Cost:          $1.25'* ]]
@@ -149,6 +150,7 @@ seed() {
   run system/run-job fake-job
   [ "$status" -eq 0 ]
   run system/runs show fake-job
+  echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *'Cost:          $0.01'* ]]
   [[ "$output" == *"Bash: 2"* ]]
