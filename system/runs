@@ -95,7 +95,8 @@ def two: tostring | if length < 2 then "0" + . else . end;
 def dur: if type != "number" then "-" else (. / 1000 | floor) as $s
   | if $s < 60 then "\($s)s" elif $s < 3600 then "\($s / 60 | floor)m \($s % 60 | two)s"
     else "\($s / 3600 | floor)h \(($s % 3600) / 60 | floor | two)m" end end;
-def commas: if type != "number" then "-" else tostring | [explode | reverse | _nwise(3) | reverse | implode] | reverse | join(",") end;
+def _c: if length > 3 then (.[0:length - 3] | _c) + "," + .[length - 3:] else . end;
+def commas: if type != "number" then "-" else (floor | tostring | _c) end;
 def when: (.started_at // "") | if length >= 16 then .[0:16] | sub("T"; " ") + "Z" else "-" end;
 def ok: (.exit // 1) == 0;
 def clip($n): if length > $n then .[0:$n - 3] + "..." else . end;
