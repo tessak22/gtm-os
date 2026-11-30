@@ -15,7 +15,7 @@ For each file:
 Notes per file:
 
 - `product.md`: what it is, who it is for, the category, the one-line pitch, what makes it different. Their words, not marketing copy.
-- `audience.md`: who buys and who uses it, their job titles, what they struggle with, the words they use, where they gather online.
+- `audience.md`: who buys and who uses it, their job titles, what they struggle with, the words they use, where they gather online. Then the `## Developer journey` section: the start page and what First Value means for their users, in the users' words. Keep the default benchmarks unless they name their own.
 - `voice.md`: how they want to sound, a few words to use, and a bullet list under a `Words to avoid` heading. The output checks read that list, so keep it as plain bullets.
 - `competitors.md`: one `## <Competitor name>` section per competitor, then one line per page, `- <type>: <url>`. Types: `homepage`, `pricing`, `changelog`, `docs`, `blog`, `careers`, `github`, `profile` (a social profile). Ask for 3 to 5 competitors. Offer to find each page URL with web search and confirm them. Leave out a type the competitor does not have.
 - `sources.md`: communities, subreddits, forums, newsletters, podcasts, events, and the keywords people use when they talk about this problem.
