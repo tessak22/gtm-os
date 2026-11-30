@@ -97,7 +97,7 @@ Finish by printing the Decisions block (exact pipe format) as the last thing."
 
   # Reads stay inside the repo: skills, this job, the profile (targets in strategy.md), knowledge, outputs
   # (weekly and monthly reports, feedback records), and memory.
-  ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/leadership-report/**)" "Read(profile/**)" "Read(knowledge/**)" "Read(outputs/**)"
+  ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/leadership-report/**)" "Read(jobs/weekly-report/metrics.md)" "Read(profile/**)" "Read(knowledge/**)" "Read(outputs/**)"
     "Read(memory/**)" "Glob(./**)" "Grep(./**)" "Bash(date *)" "Bash(system/store *)")
   # Optional read-only connectors the person lists in os.conf.
   for _lr_t in ${TOOLS_leadership_report:-}; do ALLOWED_TOOLS+=("$_lr_t"); done
@@ -108,9 +108,11 @@ Finish by printing the Decisions block (exact pipe format) as the last thing."
     echo "Reporting period: $LR_PERIOD ($LR_PERIOD_START to $LR_PERIOD_END). Previous period: $LR_PREV ($LR_PREV_START to $LR_PREV_END)."
     echo "Weekly reports to read: weekly-report reports dated $LR_PERIOD_START to $LR_PERIOD_END, plus the one dated the Monday after the period."
     if [ "$LR_MODE" = quarterly ]; then
-      echo "Also read the monthly leadership reports for the three months of $LR_PERIOD, and the weekly reports of $LR_PREV for the comparison."
+      echo "Also read the monthly leadership reports for the three months of $LR_PERIOD (titled 'Leadership Report <Month YYYY>'; skip any 'Business Impact Report'), and the weekly reports of $LR_PREV for the comparison."
     fi
-    if [ ! -f "profile/$LR_PRODUCT/strategy.md" ]; then
+    if [ "${GTM_STORE_MODE:-files}" = quiver ]; then
+      echo "Strategy and targets: read the 'Strategy and Targets' artifact through the store (list_artifacts, get_artifact)."
+    elif [ ! -f "profile/$LR_PRODUCT/strategy.md" ]; then
       echo "Strategy and targets: profile/$LR_PRODUCT/strategy.md does not exist (the strategy skill writes it)."
     elif grep -qF '<!-- fill me in -->' "profile/$LR_PRODUCT/strategy.md"; then
       echo "Strategy and targets: profile/$LR_PRODUCT/strategy.md is still the template; every target is unknown."

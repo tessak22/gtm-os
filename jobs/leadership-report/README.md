@@ -18,6 +18,8 @@ LEADERSHIP_RUN_ANYWAY=1 FORCE=1 system/run-job leadership-report <product>
 LEADERSHIP_RUN_ANYWAY=1 LEADERSHIP_MODE=quarterly FORCE=1 system/run-job leadership-report <product>
 ```
 
+Run the two on different days. Both save under the job's name and the day's date, so a second run on the same day replaces the first.
+
 ## What it needs
 
 - The month's `weekly-report` reports. That is the main source, so turn on `weekly-report` first.

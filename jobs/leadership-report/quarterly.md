@@ -5,7 +5,7 @@ Part of the `leadership-report` job. Open when the job facts say `Mode: quarterl
 ## Period values
 
 - Build the quarter from the weekly reports whose week starts inside the quarter, with the same rules as a month: sums for counts, weekly averages for per-user numbers, summed numerators over summed denominators for rates. Do the same for the quarter before. Why: the quarter must agree with the weekly and monthly reports already sent.
-- Read the three monthly leadership reports of the quarter for their bets and their Shipped sections. Use their numbers only to cross-check; a number that disagrees with the weekly rows goes in Sources and gaps. Why: one number, one source.
+- Read the three monthly leadership reports of the quarter (titled `Leadership Report <Month YYYY>`; skip any `Business Impact Report`) for their bets and their Shipped sections. Use their numbers only to cross-check; a number that disagrees with the weekly rows goes in Sources and gaps. Why: one number, one source.
 - Say how many weeks each quarter had data for. Why: a quarter with five weeks of numbers is not comparable with one that has thirteen.
 
 ## The Five Key Numbers and the journey
