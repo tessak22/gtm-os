@@ -3,8 +3,8 @@
 #
 # Usage: system/eval <job>
 #
-# For each jobs/<job>/evals/case-*.md, sends the job's SKILL.md (plus the shared job-conventions
-# skill when present) and the case's facts to the harness (`HARNESS_BIN -p --model <model>`),
+# For each jobs/<job>/evals/case-*.md, sends the job's SKILL.md and notes (plus the shared
+# job-conventions skill when present, and its notes the job names) and the case's facts to the harness (`HARNESS_BIN -p --model <model>`),
 # extracts the Decision lines from the reply, and compares their skill and recommend fields
 # with jobs/<job>/evals/expected.md. It also runs the output checks (system/checks/run) on each
 # reply, with the case's product treated as a known product; a check failure fails the case.
@@ -96,6 +96,25 @@ EOF
   echo "===== skill: $job ====="
   cat "$dir/SKILL.md"
   echo
+  # The notes a real run opens from the skill's table: the job's own notes, and the
+  # job-conventions notes its files name (for example journey.md).
+  local note base
+  for note in "$dir"/*.md; do
+    base="$(basename "$note")"
+    case "$base" in SKILL.md|README.md|*.template.md) continue ;; esac
+    echo "===== note: jobs/$job/$base ====="
+    cat "$note"
+    echo
+  done
+  for note in "$root"/skills/job-conventions/*.md; do
+    [ -f "$note" ] || continue
+    base="$(basename "$note")"
+    [ "$base" = SKILL.md ] && continue
+    grep -qs "job-conventions/$base" "$dir"/*.md || continue
+    echo "===== note: skills/job-conventions/$base ====="
+    cat "$note"
+    echo
+  done
   echo "===== case facts: $1 ====="
   gtm_data_block "case facts: $1" < "$2"
 }
