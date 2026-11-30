@@ -32,6 +32,8 @@ Median and 75th percentile (measured), and the newest walked time from journey-a
 
 ## Decision wording
 
+A stage count that dropped and the conversion into that stage that dropped with it are one anomaly: raise one decision that names both. Why: two lines for one cause make the person answer twice.
+
 ```
 - D2 | <product> | weekly-report | Add a task to investigate the drop in Onboarding Setup to First Value conversion (22% of 79, from 34% of 71)? | recommend: yes | evidence: <source link for that metric> | artifact: <saved report path or URL>
 - D3 | <product> | weekly-report | Run the tracking-plan skill to define milestone events for the stages with no numbers? | recommend: yes | evidence: <weekly numbers file or connector> | artifact: <saved report path or URL>
