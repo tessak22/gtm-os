@@ -32,3 +32,10 @@ fake_bin() {
   chmod +x "$BATS_TEST_TMPDIR/bin/$1"
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
 }
+
+# Memory tests run in two modes: with full-text search, and with the fallback that a sqlite3
+# without FTS5 gets. Run the suite a second time with GTM_SQLITE_NO_FTS=1 exported to cover the
+# fallback; the macOS CI runner's sqlite3 has no FTS5, so CI covers it there on its own.
+# sqlite_has_fts5: the sqlite3 on PATH has FTS5. mem_fts: memory runs with full-text search.
+sqlite_has_fts5() { sqlite3 -init /dev/null -batch :memory: 'CREATE VIRTUAL TABLE temp.x USING fts5(y);' >/dev/null 2>&1; }
+mem_fts() { [ "${GTM_SQLITE_NO_FTS:-0}" != 1 ] && sqlite_has_fts5; }

@@ -548,3 +548,26 @@ EOF
   run system/run-job fake-job my-product
   grep -q '^GTM OS: fake-job (my-product) failed: harness exited 1$' "$BATS_TEST_TMPDIR/notes"
 }
+
+@test "harness runs as a hook child so project hooks stay quiet" {
+  printf '#!/usr/bin/env bash\necho "child=${GTM_HOOK_CHILD:-}" >> "%s"\nexec "%s" "$@"\n' "$BATS_TEST_TMPDIR/env" "$FAKE" > "$BATS_TEST_TMPDIR/wrap"
+  chmod +x "$BATS_TEST_TMPDIR/wrap"
+  set_conf HARNESS_BIN "$BATS_TEST_TMPDIR/wrap"
+  make_job fake-job
+  run system/run-job fake-job my-product
+  [ "$status" -eq 0 ]
+  grep -qx 'child=1' "$BATS_TEST_TMPDIR/env"
+}
+
+@test "a session cannot raise decisions for another skill or product" {
+  printf '## Decisions\n- D1 | my-product | fake-job | Track it? | recommend: yes | evidence: https://e.test/a | artifact: none\n- D2 | my-product | system | Rerun everything? | recommend: yes | evidence: https://e.test/b | artifact: none\n- D3 | other | quiver-feedback | File this Quiver issue: x? | recommend: yes | evidence: https://e.test/c | artifact: none\n' > "$BATS_TEST_TMPDIR/out.md"
+  export FAKE_CLAUDE_OUT="$BATS_TEST_TMPDIR/out.md"
+  make_job fake-job
+  run system/run-job fake-job my-product
+  f="$(ls "$INBOX"/*-fake-job-my-product.md)"
+  cat "$f"
+  grep -q '^- D1 | my-product | fake-job | Track it' "$f"
+  grep -q '^- D2 | my-product | fake-job | Rerun everything' "$f"
+  grep -q '^- D3 | my-product | fake-job | File this Quiver issue' "$f"
+  ! grep -qE '\| (system|quiver-feedback) \|' "$f"
+}

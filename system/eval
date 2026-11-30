@@ -137,7 +137,7 @@ for case_file in "$dir"/evals/case-*.md; do
   fi
   want="$(pairs_from_expected "${line#*:}")"
 
-  if ! reply="$("${harness[@]}" -p --model "$model" "$(build_prompt "$name" "$case_file")" 2>&1)"; then
+  if ! reply="$(GTM_HOOK_CHILD=1 "${harness[@]}" -p --model "$model" "$(build_prompt "$name" "$case_file")" 2>&1)"; then
     echo "FAIL $name: harness exited non-zero: $(printf '%s' "$reply" | head -3 | tr '\n' ' ')"
     fails=$((fails + 1)); continue
   fi

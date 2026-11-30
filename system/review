@@ -113,7 +113,7 @@ The unified diff to review is on stdin (base: $BASE, merge base: $mb)."
 run_limited() { perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$TIMEOUT" "$@"; }
 
 rc=0
-(cd "$ROOT" && run_limited "$HARNESS" -p "$PROMPT" --model "$MODEL" --permission-mode dontAsk \
+(cd "$ROOT" && GTM_HOOK_CHILD=1 run_limited "$HARNESS" -p "$PROMPT" --model "$MODEL" --permission-mode dontAsk \
   --allowedTools Read Glob Grep) < "$tmp/diff" > "$tmp/out" 2> "$tmp/err" || rc=$?
 if [ "$rc" -ne 0 ] || [ ! -s "$tmp/out" ]; then
   echo "review: $HARNESS failed (exit $rc): $(tail -c 500 "$tmp/err" 2>/dev/null)" >&2

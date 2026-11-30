@@ -220,6 +220,17 @@ path_without() {
   echo "$output" | grep -E '^fix ' | grep -q 'no-such-job'
 }
 
+@test "memory without full-text search is a warning, not a fix" {
+  GTM_SQLITE_NO_FTS=1 run "$DOC"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -qx 'ok    memory (sqlite) is reachable'
+  echo "$output" | grep -qxF 'warn  memory search uses simple matching because this sqlite3 has no full-text search: for better recall install sqlite with FTS5 (macOS: brew install sqlite, then put it first on PATH)'
+  if sqlite_has_fts5; then
+    GTM_SQLITE_NO_FTS=0 run "$DOC"
+    [ "$(echo "$output" | grep -c 'full-text search')" = 0 ]
+  fi
+}
+
 @test "broken memory backend is a fix" {
   mkdir -p "$GTM_STATE_ROOT/memory.db"
   run "$DOC"

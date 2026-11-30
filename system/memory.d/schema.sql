@@ -1,5 +1,6 @@
 -- GTM OS memory schema (SQLite). The Postgres backend creates the same tables,
 -- with a tsvector column and GIN index in place of the FTS5 table (see postgres.sh).
+-- Works on any sqlite3; the FTS5 table is in schema-fts.sql.
 -- Every statement is safe to run again; sqlite.sh runs this before each command
 -- and sets WAL mode once when it creates the file.
 
@@ -23,22 +24,20 @@ CREATE TABLE IF NOT EXISTS observations (
 );
 CREATE INDEX IF NOT EXISTS observations_kind_created ON observations(kind, created_at);
 
--- Full-text search over title, body, tags, kept in sync by triggers.
-CREATE VIRTUAL TABLE IF NOT EXISTS observations_fts USING fts5(
-  title, body, tags, content = 'observations', content_rowid = 'id'
+-- Full-text search lives in schema-fts.sql, applied only when sqlite3 has FTS5, and the
+-- adapter (sqlite.sh) keeps the index in step from its write functions. Older databases had
+-- triggers that wrote to the index on every change; a sqlite3 without FTS5 cannot run them, so
+-- they are dropped here. The index they kept stays and is maintained by the adapter instead.
+DROP TRIGGER IF EXISTS observations_ai;
+DROP TRIGGER IF EXISTS observations_ad;
+DROP TRIGGER IF EXISTS observations_au;
+
+-- Internal flags. fts_stale: a sqlite3 without FTS5 changed observations, so the full-text
+-- index (if any) is behind and gets rebuilt the next time FTS5 is available.
+CREATE TABLE IF NOT EXISTS memory_meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT
 );
-CREATE TRIGGER IF NOT EXISTS observations_ai AFTER INSERT ON observations BEGIN
-  INSERT INTO observations_fts(rowid, title, body, tags) VALUES (new.id, new.title, new.body, new.tags);
-END;
-CREATE TRIGGER IF NOT EXISTS observations_ad AFTER DELETE ON observations BEGIN
-  INSERT INTO observations_fts(observations_fts, rowid, title, body, tags)
-    VALUES ('delete', old.id, old.title, old.body, old.tags);
-END;
-CREATE TRIGGER IF NOT EXISTS observations_au AFTER UPDATE ON observations BEGIN
-  INSERT INTO observations_fts(observations_fts, rowid, title, body, tags)
-    VALUES ('delete', old.id, old.title, old.body, old.tags);
-  INSERT INTO observations_fts(rowid, title, body, tags) VALUES (new.id, new.title, new.body, new.tags);
-END;
 
 -- Items a job already reported (normalized URL or ID).
 CREATE TABLE IF NOT EXISTS seen (
@@ -122,6 +121,6 @@ CREATE TABLE IF NOT EXISTS forgotten (
   hard           INTEGER NOT NULL DEFAULT 0
 );
 
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 COMMIT;

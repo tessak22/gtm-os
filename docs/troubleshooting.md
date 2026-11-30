@@ -122,6 +122,10 @@ Many daily jobs times many products adds up. Turn some daily jobs off in `ENABLE
 
 With claude-mem installed, GTM OS's recall hook stays quiet on purpose. Without it, recall only finds what has been captured so far, so it starts thin. See [memory.md](memory.md).
 
+### Doctor warns that memory search uses simple matching
+
+Your sqlite3 has no full-text search. Memory still saves and finds everything, but search matches words plainly instead of ranking by how well each observation fits, so recall can be less sharp. For better results, install a sqlite3 with full-text search. On macOS, run `brew install sqlite`, then put it first on your PATH (Homebrew prints the line to add to your shell profile; it looks like `export PATH="$(brew --prefix sqlite)/bin:$PATH"`). Open a new terminal and run `system/doctor` again. The next memory command builds the search index from what is already saved.
+
 ### The memory database errors
 
 Run `system/doctor`. To keep working while you sort it out, set `MEMORY_BACKEND="none"` in `os.conf`; jobs still run but cannot dedupe against earlier runs. With Postgres, check the connection string with `system/secret set memory-postgres-url` and that `psql` is installed.

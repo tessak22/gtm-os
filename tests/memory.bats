@@ -13,7 +13,12 @@ setup() {
   [ "$status" -eq 0 ]
   [ -f "$DB" ]
   tables="$(sqlite3 "$DB" "select group_concat(name, ' ') from (select name from sqlite_master where type='table' and name in ('observations','observations_fts','seen','runs','decisions') order by name)")"
-  [ "$tables" = "decisions observations observations_fts runs seen" ]
+  if mem_fts; then
+    [ "$tables" = "decisions observations observations_fts runs seen" ]
+  else
+    [ "$tables" = "decisions observations runs seen" ]
+  fi
+  [ "$(sqlite3 "$DB" "select count(*) from sqlite_master where type = 'trigger'")" = "0" ]
 }
 
 @test "add prints the new id" {
@@ -199,8 +204,11 @@ setup() {
   [ "$(echo "$output" | jq -r .table | sort -u | tr '\n' ' ')" = "decisions observations runs seen " ]
 }
 
-# fts_ok: the full-text index matches the observations table.
-fts_ok() { sqlite3 "$DB" "insert into observations_fts(observations_fts, rank) values('integrity-check', 1);"; }
+# fts_ok: the full-text index matches the observations table (nothing to check without one).
+fts_ok() {
+  mem_fts || return 0
+  sqlite3 "$DB" "insert into observations_fts(observations_fts, rank) values('integrity-check', 1);"
+}
 
 @test "update changes fields in place and keeps the old version" {
   id="$("$MEM" add --kind note --title "Pricing page" --body "old wombat body" --trust guess --tags a)"
@@ -297,8 +305,10 @@ fts_ok() { sqlite3 "$DB" "insert into observations_fts(observations_fts, rank) v
   [ "$output" = "$id" ]
   [ "$(sqlite3 "$DB" "select count(*) from observations where id=$id")" = "0" ]
   [ "$(sqlite3 "$DB" "select count(*) from observation_history")" = "0" ]
-  [ "$(sqlite3 "$DB" "select count(*) from observations_fts_docsize where id=$id")" = "0" ]
-  [ "$(sqlite3 "$DB" "select count(*) from observations_fts where observations_fts match 'platypus'")" = "0" ]
+  if mem_fts; then
+    [ "$(sqlite3 "$DB" "select count(*) from observations_fts_docsize where id=$id")" = "0" ]
+    [ "$(sqlite3 "$DB" "select count(*) from observations_fts where observations_fts match 'platypus'")" = "0" ]
+  fi
   [ "$(sqlite3 "$DB" "select supersedes_id is null from observations where id=$other")" = "1" ]
   [ "$(sqlite3 "$DB" "select observation_id is null from seen")" = "1" ]
   [ "$(sqlite3 -separator '|' "$DB" "select reason, hard from forgotten where observation_id=$id")" = "pasted a secret|1" ]
@@ -358,6 +368,90 @@ fts_ok() { sqlite3 "$DB" "insert into observations_fts(observations_fts, rank) v
   run "$MEM" search kiwi --scored
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.rank > 0 and .product == "acme" and (.text | contains("kiwi details"))' >/dev/null
+}
+
+# --- sqlite3 without FTS5 ---------------------------------------------------------------------
+
+@test "fallback search ranks title matches first, ignores case, keeps current versions only" {
+  export GTM_SQLITE_NO_FTS=1
+  t="$("$MEM" add --kind note --title "Wombat Pricing" --body "notes from the call")"
+  b="$("$MEM" add --kind note --title "Weekly notes" --body "the WOMBAT pricing page moved")"
+  d="$("$MEM" add --kind note --title "Misc" --body "pricing only")"
+  c="$("$MEM" add --kind note --title "Pricing call" --body "agenda")"
+  run "$MEM" search wombat PRICING
+  [ "$status" -eq 0 ]
+  # Both words in the title, then one title word (newest first on a tie) and both body words, then one body word.
+  [ "$(echo "$output" | jq -r .id | tr '\n' ' ')" = "$t $c $b $d " ]
+  [ "$(echo "$output" | head -1 | jq -c 'keys')" = '["created_at","id","kind","snippet","title"]' ]
+  [ "$(echo "$output" | sed -n 3p | jq -r .snippet)" = "the WOMBAT pricing page moved" ]
+  run "$MEM" search wombat pricing --limit 1
+  [ "$(echo "$output" | jq -r .id)" = "$t" ]
+  "$MEM" forget "$b" --reason wrong >/dev/null
+  "$MEM" add --kind note --title "Misc v2" --body "nothing" --supersedes "$d" >/dev/null
+  [ "$("$MEM" search wombat pricing | jq -r .id | tr '\n' ' ')" = "$t $c " ]
+  [ "$("$MEM" search wombat pricing --all | wc -l | tr -d ' ')" = "4" ]
+  run "$MEM" search wombat pricing --scored
+  [ "$(echo "$output" | head -1 | jq -c 'keys')" = '["created_at","id","kind","product","rank","snippet","text","title"]' ]
+  [ "$(echo "$output" | head -1 | jq -r '.rank > 0 and .id == '"$t")" = true ]
+  [ "$(echo "$output" | wc -l | tr -d ' ')" = "2" ]
+}
+
+@test "fallback search snippet shows the text around the match" {
+  export GTM_SQLITE_NO_FTS=1
+  "$MEM" add --kind note --title "Long" --body "$(printf 'filler %.0s' $(seq 1 30))the aardvark clause $(printf 'tail %.0s' $(seq 1 30))" >/dev/null
+  s="$("$MEM" search aardvark | jq -r .snippet)"
+  [[ "$s" == ...*"the aardvark clause"*... ]]
+  [ "${#s}" -le 126 ]
+}
+
+@test "a database made without FTS5 gains the index later and finds older rows" {
+  sqlite_has_fts5 || skip "this sqlite3 has no FTS5"
+  old="$(GTM_SQLITE_NO_FTS=1 "$MEM" add --kind note --title "Old note" --body "capybara facts")"
+  [ "$(sqlite3 "$DB" "select count(*) from sqlite_master where name = 'observations_fts'")" = "0" ]
+  # FTS5 shows up (say, Homebrew sqlite first on PATH): the index is made and rebuilt.
+  [ "$(GTM_SQLITE_NO_FTS=0 "$MEM" search capybara | jq -r .id)" = "$old" ]
+  [ "$(sqlite3 "$DB" "select count(*) from sqlite_master where name = 'observations_fts'")" = "1" ]
+  GTM_SQLITE_NO_FTS=0 fts_ok
+  # Writes without FTS5 after that mark the index stale; the next run with FTS5 catches up.
+  new="$(GTM_SQLITE_NO_FTS=1 "$MEM" add --kind note --title "New note" --body "capybara zorilla")"
+  GTM_SQLITE_NO_FTS=1 "$MEM" update "$old" --body "agouti facts" --reason renamed >/dev/null
+  [ "$(sqlite3 "$DB" "select value from memory_meta where key = 'fts_stale'")" = "1" ]
+  [ "$(GTM_SQLITE_NO_FTS=0 "$MEM" search capybara | jq -r .id)" = "$new" ]
+  [ "$(GTM_SQLITE_NO_FTS=0 "$MEM" search agouti | jq -r .id)" = "$old" ]
+  [ "$(sqlite3 "$DB" "select count(*) from memory_meta where key = 'fts_stale'")" = "0" ]
+  GTM_SQLITE_NO_FTS=0 fts_ok
+  # A hard delete without FTS5 empties the index, so the deleted text is not left behind in it.
+  GTM_SQLITE_NO_FTS=1 "$MEM" forget --hard "$new" >/dev/null
+  [ "$(sqlite3 "$DB" "select count(*) from observations_fts_docsize")" = "0" ]
+  [ -z "$(GTM_SQLITE_NO_FTS=0 "$MEM" search zorilla)" ]
+  [ "$(GTM_SQLITE_NO_FTS=0 "$MEM" search agouti | jq -r .id)" = "$old" ]
+  GTM_SQLITE_NO_FTS=0 fts_ok
+}
+
+@test "a database with the old index triggers keeps working without FTS5" {
+  sqlite_has_fts5 || skip "this sqlite3 has no FTS5"
+  # The schema before this change: the index kept in step by triggers, no memory_meta.
+  sqlite3 "$DB" < "$GTM_ROOT/system/memory.d/schema.sql"
+  sqlite3 "$DB" "drop table memory_meta;
+    create virtual table observations_fts using fts5(title, body, tags, content = 'observations', content_rowid = 'id');
+    create trigger observations_ai after insert on observations begin
+      insert into observations_fts(rowid, title, body, tags) values (new.id, new.title, new.body, new.tags); end;
+    create trigger observations_ad after delete on observations begin
+      insert into observations_fts(observations_fts, rowid, title, body, tags) values ('delete', old.id, old.title, old.body, old.tags); end;
+    create trigger observations_au after update on observations begin
+      insert into observations_fts(observations_fts, rowid, title, body, tags) values ('delete', old.id, old.title, old.body, old.tags);
+      insert into observations_fts(rowid, title, body, tags) values (new.id, new.title, new.body, new.tags); end;
+    insert into observations (kind, title, body) values ('note', 'legacy', 'wallaby');"
+  # A sqlite3 without FTS5 could not run those triggers, so they are dropped on first use.
+  id="$(GTM_SQLITE_NO_FTS=1 "$MEM" add --kind note --title "added later" --body "quoll")"
+  [ "$(sqlite3 "$DB" "select count(*) from sqlite_master where type = 'trigger'")" = "0" ]
+  [ "$(GTM_SQLITE_NO_FTS=1 "$MEM" search wallaby | jq -r .title)" = "legacy" ]
+  [ "$(GTM_SQLITE_NO_FTS=1 "$MEM" search quoll | jq -r .id)" = "$id" ]
+  # Back on a sqlite3 with FTS5, both rows are in the index.
+  [ "$(GTM_SQLITE_NO_FTS=0 "$MEM" search quoll | jq -r .id)" = "$id" ]
+  [ "$(GTM_SQLITE_NO_FTS=0 "$MEM" search wallaby | jq -r .title)" = "legacy" ]
+  [ "$(sqlite3 "$DB" "select count(*) from observations")" = "2" ]
+  GTM_SQLITE_NO_FTS=0 fts_ok
 }
 
 # A memory folder for prefs-check tests: note <file> <name> <description> [trust]

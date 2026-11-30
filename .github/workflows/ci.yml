@@ -17,6 +17,8 @@ jobs:
           shellcheck -x $files
       - name: tests
         run: bats tests/
+      - name: memory without full-text search
+        run: GTM_SQLITE_NO_FTS=1 bats tests/memory.bats tests/hooks.bats tests/doctor.bats
       - name: leak scan
         env:
           LEAK_DENYLIST: ${{ secrets.LEAK_DENYLIST }}

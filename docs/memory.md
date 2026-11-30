@@ -121,6 +121,8 @@ It lists notes missing from `memory/MEMORY.md` (NOT IN INDEX), index lines point
 
 An existing database gets the two newer tables automatically the next time any memory command runs. Nothing already saved is changed.
 
+Some copies of sqlite3 come without full-text search (FTS5). Memory still works on them: search switches to simple word matching, which finds observations that contain your words in the title, tags, or body, and puts title matches and newer observations first. Results are less well ordered than full-text search, so `system/doctor` shows a warning with how to install a sqlite3 that has it. Once you do, the next memory command builds the full-text index from everything already saved, including what was saved while it was missing. Nothing is lost either way.
+
 URLs are normalized before they are stored in `seen`: the scheme and host are lowercased, `utm_*` parameters and a trailing slash are dropped. The same thread shared two ways counts once.
 
 ## Commands

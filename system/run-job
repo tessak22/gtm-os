@@ -576,7 +576,7 @@ run_session() {
   ERRF="$(mktemp)"
   BUDGET_ARGS=()
   [ -n "$BUDGET" ] && BUDGET_ARGS=(--max-budget-usd "$BUDGET")
-  run_with_timeout "$JOB_TIMEOUT" "$HARNESS_PATH" -p "$PROMPT" \
+  GTM_HOOK_CHILD=1 run_with_timeout "$JOB_TIMEOUT" "$HARNESS_PATH" -p "$PROMPT" \
     --model "$MODEL" \
     --permission-mode dontAsk \
     --output-format stream-json --verbose \
@@ -658,6 +658,24 @@ DECISIONS="$(awk '
   inblk && /^- D[0-9]+[[:space:]]*\|/ { buf = buf $0 "\n" }
   END { printf "%s", buf }
 ' "$OUT")"
+
+# A session may only raise decisions for its own job and product. A line naming another skill (above
+# all the script-only skills system, checks, and quiver-feedback, which /morning acts on without
+# asking) or another product is rewritten to this job and product, so a steered session cannot fake one.
+if [ -n "$DECISIONS" ]; then
+  own_skill="$(awk -F': *' 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } $1 == "name" { gsub(/["\047 ]/, "", $2); print $2; exit }' "$ROOT/jobs/$JOB/SKILL.md" 2>/dev/null)"
+  before="$DECISIONS"
+  DECISIONS="$(printf '%s\n' "$DECISIONS" | awk -F' [|] ' -v OFS=' | ' -v job="$JOB" -v own="$own_skill" -v prod="$PRODUCT" '
+    NF >= 4 {
+      sk = $3; gsub(/^ +| +$/, "", sk)
+      okskill = (sk == job || (own != "" && sk == own))
+      if (!okskill || sk == "system" || sk == "checks" || sk == "quiver-feedback") $3 = job
+      pr = $2; gsub(/^ +| +$/, "", pr)
+      if (pr != prod && !(pr == "system" && job == "os-health")) $2 = prod
+    }
+    { print }')"
+  [ "$before" = "$DECISIONS" ] || log "rewrote decision lines that named another skill or product (only $JOB for $PRODUCT is allowed)"
+fi
 
 if [ -n "$DECISIONS" ]; then
   write_inbox "" "" "$DECISIONS"
