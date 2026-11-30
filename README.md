@@ -25,7 +25,7 @@
 
 GTM OS is a folder of plain-language files and a few scripts that runs go-to-market for a developer tool. Scheduled jobs watch competitors, find community threads worth answering, scan for prospects and events, draft social posts, and write the weekly report. Each job ends with a short list of yes/no decisions. Each morning you answer them in plain words, and only then does anything happen.
 
-It is for marketers, DevRel people, and founders, including people who have never opened a terminal. You clone it, type `/setup` in Claude Code, and answer questions about your product. Claude Code does the typing. It works fully on local files, and gets better with hosted Quiver from [QuiverGTM.dev](https://quivergtm.dev).
+It is for marketers, DevRel people, and founders, including people who have never opened a terminal. You clone it, type `/setup` in Claude Code, and answer questions about your product. Claude Code writes your profile, sets the schedule, and connects your tools from your answers. It works fully on local files, and gets better with hosted Quiver from [QuiverGTM.dev](https://quivergtm.dev).
 
 Five rules hold for every run:
 
