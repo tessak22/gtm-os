@@ -7,7 +7,7 @@ description: "First-time setup for GTM OS, for people who have never used a term
 
 Walk a new person from a fresh clone to their first report. Assume they have never used a terminal.
 
-Reference example: `docs/my-setup.md` is the author's own configuration. Read it before you start. When the person asks "what would you pick?" or "what is this for?", use it to explain with a real example. `docs/setup.md` is the same journey written as a guide.
+Reference example: `docs/my-setup.md` is the author's own configuration, not a default. Read it before you start. When the person asks "what would you pick?" or "what is this for?", use it to explain with a real example, then let their answers decide; never copy its products, jobs, tools, or schedule into their setup. Why: their setup fits their product, team, and tools, not the author's. `docs/setup.md` is the same journey written as a guide.
 
 ## Rules, and why
 
