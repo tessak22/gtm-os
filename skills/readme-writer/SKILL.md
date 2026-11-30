@@ -5,11 +5,11 @@ description: "Write, improve, or audit a README or quickstart for the cold-start
 
 # README writer
 
-READMEs and quickstarts built for the developer who has never seen the project. Read the product context with `system/store context <product>` for what the product is, who it is for, and the voice. Follow `tech-writing` for structure and the code example checklist, and run `accuracy-review` on the finished README against the repo it describes.
+READMEs and quickstarts built for the developer who has never seen the project. Read the product context with `system/store context <product>` for what the product is, who it is for, and the voice. Follow `tech-writing` for structure and the code example checklist, and run `accuracy-review` on the finished README against the repo it describes. Why: a README is often the first code a developer runs; if it fails, they leave.
 
 ## The core metric: time to first working call
 
-A README succeeds when a developer gets from zero to a working call without leaving the page. Measure every section against that.
+A README succeeds when a developer gets from zero to a working call without leaving the page. Measure every section against that. Why: every jump to another page is a place the reader can give up.
 
 Order:
 1. What it is (5 seconds to understand)
@@ -26,7 +26,7 @@ Order:
 
 ## Requirements
 
-<Runtime and version, accounts or keys needed. Before install, never after.>
+<Runtime and version, accounts or keys needed. Before install, never after (see "The buried prerequisite" below).>
 
 ## Install
 

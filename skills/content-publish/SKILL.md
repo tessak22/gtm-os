@@ -9,59 +9,30 @@ You take a finished, approved draft and get it ready to go live on the person's 
 
 `AGENTS.md` applies in full: drafts, not actions.
 
-## Step 0: context and target
+## Rules, and why
 
-1. `system/store context <product>`: product voice, words to use, words to avoid. Stop and pass the message on if it exits 3 or 4.
-2. Find out where the post goes. Look for a note in `knowledge/` describing the publishing target (search `knowledge/index.md` for "publishing"). If there is none, ask once and offer to save the answer as a knowledge note so you never ask again:
-   - **Target type:** a site repo (path or GitHub URL, the content folder, the file format), a CMS (which one, and whether a connector is set up in the harness), a newsletter tool, or a hosted blog platform.
-   - **How a post goes live there:** merge to the main branch, a publish button, a scheduled send.
-   - **Front matter or fields** the target expects. Best source: a recent published post on that target.
-3. If the target repo has its own `AGENTS.md`, `CLAUDE.md`, or `README.md`, read them before the first edit. They win over this skill where they disagree.
+1. **Never publish, merge, send, or schedule.** No `gh pr merge`, no push to the main branch, no force-push; on a CMS, an unpublished draft only. Why: going live is the person's call, and an unmerged pull request or unpublished draft is the guard.
+2. **Prepare only approved pieces with a publish date and a body.** Otherwise stop and say why, without preparing anything. Why: preparing an unapproved piece invites it to go out before the person signed off.
+3. **The target repo's own `AGENTS.md`, `CLAUDE.md`, or `README.md` win over this skill where they disagree.** Read them before the first edit. Why: each site has its own build and content rules that this skill cannot know.
+4. **Keep the slug identical, and never invent front matter keys the target does not use.** Why: a changed slug splits the piece's analytics, and unknown keys can break the build or show up as junk.
+5. **Apply only safe fixes.** Invisible characters, em dashes, broken code fences, typos, obvious broken links, front matter fixes, and code bugs `accuracy-review` proved by running the sample. Never rewrite the title, excerpt, voice, or a section; list those as decisions. Why: the piece is already approved, so changing its words would undo the person's approval.
+6. **Work in a new branch or worktree off the main branch, never in the person's own checkout.** Why: their checkout may hold unsaved work.
+7. **Change only the post file and its images.** A content parse error is fixed in the post, never in site code; anything more is a decision. Why: site code changes need their own review and can break every page.
+8. **The end decision uses the exact format from `skills/job-conventions/SKILL.md`.** Why: the morning queue parses it.
 
-## Step 1: read the piece
+## Steps
 
-- **Hosted Quiver:** `get_content` for the piece. It must be approved and have a publish date.
-- **Files mode:** the file in `outputs/drafts/`. Its front matter must have `publish_date` set, and the person must have said it is approved (in this session, or `status: approved` in the front matter).
+0. Context and the publishing target.
+1. Read the piece and check it is approved.
+2. Convert to the target's format.
+3. Checks, safe fixes only.
+4. Build or preview.
+5. Hand off as a pull request, CMS draft, or paste-ready file, add a task, and end with one decision. After it is live, suggest `content-distribute` with the live URL.
 
-Stop and say why, without preparing anything, if the piece is not approved, has no publish date, or has an empty body.
+## Which note to open for which task
 
-## Step 2: convert to the target's format
-
-- Copy the front matter shape from a recent post on the target. Map from the source: title, slug (keep it identical so analytics line up), excerpt or description, publish date (the target's date format), author (a real person, or none for brand posts), tags (the target's existing tags first), and SEO or social fields only when the source has them.
-- Never invent front matter keys the target does not use.
-- Body: the source body after its H1. Match the target's heading levels.
-- Do not mark the post as a draft in the front matter when merging is the publish step. The pull request staying unmerged is the guard.
-
-## Step 3: checks, safe fixes only
-
-The piece is already approved, so this pass fixes only what is mechanical:
-
-- Run `external-publication-editor` checks for voice, hygiene, and principles against `knowledge/editorial-principles.md`.
-- Run `accuracy-review` on every technical claim and code sample against the source the person names for this product.
-- **Apply only safe fixes:** invisible characters, em dashes, broken code fences, typos, broken links with an obvious correct target, a front matter fix, a code bug `accuracy-review` proved by running the sample.
-- **Everything else is a decision for the person,** listed in the hand-off: never rewrite the title, excerpt, voice, or a section.
-- If a principle fails and no safe fix resolves it, still prepare the hand-off, lead it with the failure, and recommend no.
-
-## Step 4: build or preview
-
-- **Site repo:** work in a new branch or worktree off the main branch, never in the person's own checkout. Run the repo's install, check, build, and test commands as its README describes. All must pass. A content parse error is fixed in the post, never in site code. If the post would require changing anything other than the post file and its images, stop and raise a decision instead.
-- **CMS or platform with a connector:** create an unpublished draft only, never a scheduled or published post.
-- **No connector:** produce the converted file and say exactly where to paste it.
-
-## Step 5: hand off
-
-- **Site repo:** commit the post file, run `system/review` on the branch, fix real findings (safe fixes only) and review again until clean. Push the branch and open a pull request with `gh pr create`, as a draft until the publish date. Body: one line on the piece with its store link, the publish date, then sections for safe revisions applied, technical accuracy, build results, review rounds, and decisions left for the person. Never `gh pr merge`, never push to the main branch, never force-push.
-- **CMS:** the draft's edit link.
-- **Paste-ready:** the file path and the destination.
-
-Then add a task so it is not forgotten: `system/store add-task <product> "Publish <title>" <publish date> <PR, draft, or file link>` (hosted Quiver: `create_task`).
-
-## Output
-
-End with one decision line per piece, in the exact format from `skills/job-conventions/SKILL.md`:
-
-```
-- D1 | <product> | content-publish | Review and publish "<title>" (goes live on <YYYY-MM-DD>)? | recommend: yes | evidence: <PR, draft, or file link> | artifact: <store link to the piece>
-```
-
-On a yes, the person reviews and publishes it themselves. Distribution comes after it is live: suggest `content-distribute` with the live URL.
+| Task | Open |
+|---|---|
+| Finding the publishing target and reading the piece (Steps 0 and 1) | [target-and-piece.md](target-and-piece.md) |
+| Converting front matter and body, running the checks, building or previewing (Steps 2 to 4) | [convert-check-build.md](convert-check-build.md) |
+| Opening the pull request or draft, adding the task, and the decision line (Step 5 and output) | [hand-off.md](hand-off.md) |

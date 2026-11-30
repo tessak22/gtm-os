@@ -9,76 +9,27 @@ You drive a blog post from a take or topic to a publish-ready draft. The draft i
 
 ## Critical constraints
 
-1. **Never fabricate.** No invented statistics, benchmarks, customer quotes, results, or anecdotes. A number needs a verifiable source (a linked URL, the product's docs or repo, a live check through `accuracy-review`). Otherwise leave the claim out.
-2. **No em dashes.** Use commas, colons, or sentence splits.
-3. **One voice per draft, and it is mandatory.** Every draft uses exactly one profile from `profile/voices/`, named by slug (the file name without `.md`). The slug goes in the draft's `voice:` field. If `profile/voices/` has only `example-author.md`, tell the person to create their own profile first (see `profile/voices/README.md`), or offer to draft one with them from posts they have written.
-4. **Context comes from the store.** Run `system/store context <product>` at Stage 0. It is the only source for audience, positioning, product voice, words to use, and words to avoid. If it exits 3 (Quiver unreachable) or 4 (profile not filled in), stop and pass its message on; do not guess the audience.
-5. **Technical accuracy is not optional.** Quality criterion 9 must pass. Every product, API, SDK, CLI, or configuration claim goes through `accuracy-review` against the source the person names (docs URL, repo, spec, or package).
-6. **Prose polish comes before scoring.** Before the Stage 6 gate, run `writing-clearly-and-concisely` on every prose paragraph and apply its corrections. Never score unpolished prose.
-7. **Audience stays inside the product's audience.** If the person targets readers the product context excludes or deprioritizes, say so and ask for an explicit override.
-8. **Editorial principles apply.** Read `knowledge/editorial-principles.md` and draft so the piece would pass it. Drafts bound for an outside platform also go through `external-publication-editor` after Stage 6.
+1. **Never fabricate.** No invented statistics, benchmarks, customer quotes, results, or anecdotes. A number needs a verifiable source (a linked URL, the product's docs or repo, a live check through `accuracy-review`). Otherwise leave the claim out. Why: one invented number discredits the post and its author.
+2. **No em dashes.** Use commas, colons, or sentence splits. Why: they read as machine-written, and the checks fail on them.
+3. **One voice per draft, and it is mandatory.** Every draft uses exactly one profile from `profile/voices/`, named by slug (the file name without `.md`). The slug goes in the draft's `voice:` field. If `profile/voices/` has only `example-author.md`, tell the person to create their own profile first (see `profile/voices/README.md`), or offer to draft one with them from posts they have written. Why: with no named voice the post comes out generic; the example is not a real person.
+4. **Context comes from the store.** Run `system/store context <product>` at Stage 0. It is the only source for audience, positioning, product voice, words to use, and words to avoid. If it exits 3 (Quiver unreachable) or 4 (profile not filled in), stop and pass its message on; do not guess the audience. Why: every stage scores against the audience; a guessed one bends the whole draft.
+5. **Technical accuracy is not optional.** Quality criterion 9 must pass. Every product, API, SDK, CLI, or configuration claim goes through `accuracy-review` against the source the person names (docs URL, repo, spec, or package). Why: developers test what a post claims; a wrong flag costs trust fast.
+6. **Prose polish comes before scoring.** Before the Stage 6 gate, run `writing-clearly-and-concisely` on every prose paragraph and apply its corrections. Never score unpolished prose. Why: scores on rough prose measure the wrong draft.
+7. **Audience stays inside the product's audience.** If the person targets readers the product context excludes or deprioritizes, say so and ask for an explicit override. Why: a post for the wrong readers spends effort on people the product does not serve.
+8. **Editorial principles apply.** Read `knowledge/editorial-principles.md` and draft so the piece would pass it. Drafts bound for an outside platform also go through `external-publication-editor` after Stage 6. Why: they set the bar for anything published; outside platforms reach readers with no context.
 
 ## How to run the pipeline
 
-1. Read `workflow-stages.md` for the seven stages in detail.
+1. Read [workflow-stages.md](workflow-stages.md) for the seven stages in detail.
 2. Run them in order: Anchor, Ideation, Hook, Architecture, Draft, Personalize, Polish.
-3. At each stage, load that stage's pool file (for example `insight-prompts.md` in Stage 1).
+3. At each stage, load that stage's pool file (table below).
 4. Tournament selection: score each candidate against the locked audience from Stage 0 on goal fit, pain fit, and stage fit. Record the winner and why.
-5. Pause for the person only at Stage 0 (take or topic, and voice), Stage 5 (optional personal element), and Stage 6 (persistent quality-gate failures). Do not pause between other stages unless they interject.
-6. Show the winning picks between stages in a line or two, so the person can override with a one-line reply.
-
-## Entry points
-
-- **A formed take:** start Stage 0 with the take. Score it against each audience segment in the product context. Proceed at 12/15 or higher.
-- **A seed topic:** start Stage 0 with the topic. Fan out across the audience segments and generate candidate takes where topic, segment, stage, and forces meet. Rank them. Lock the best with the person's confirmation.
+5. Pause for the person only at Stage 0 (take or topic, and voice), Stage 5 (optional personal element), and Stage 6 (persistent quality-gate failures). Do not pause between other stages unless they interject. Why: only those three need the person's judgment.
+6. Show the winning picks between stages in a line or two, so the person can override in one line.
 
 ## Output
 
-**Files mode:** `outputs/drafts/YYYY-MM-DD-<slug>.md`. **Hosted Quiver mode:** `save_content` on the product's workspace (status draft), with the front matter fields mapped to the content fields. Front matter:
-
-```yaml
----
-title: "Draft title"
-slug: draft-slug
-product: my-product
-voice: example-author
-audience: <short slug for the segment targeted>
-publish_date: null
-insight_prompt: most-get-wrong
-content_format: myth-buster
-headline_formula: contrarian-claim
-messaging_framework: paradox
-story_shape: contrast
-quality_scores:
-  ai_red_flags: 8
-  voice_consistency: 9
-  structure_integrity: 9
-  hook_effectiveness: 8
-  story_integration: 8
-  formatting_rules: 10
-  completeness: 9
-  authenticity: 9
-  technical_accuracy: 10
-personal_element: null
-created: 2026-11-29T15:30:00Z
----
-```
-
-`publish_date` stays null until the person schedules the piece; `content-publish` reads it.
-
-## Files used during the run
-
-- `workflow-stages.md`: the pipeline
-- `insight-prompts.md`, `content-formats.md`: Stage 1
-- `headline-formulas.md`: Stage 2
-- `messaging-frameworks.md`, `story-shapes.md`: Stage 3
-- `psychological-triggers.md`: Stage 4
-- `quality-criteria.md`: Stage 6
-- `profile/voices/<slug>.md`: Stages 2, 4, and 6
-- `system/store context <product>`: audience, positioning, product voice, words to use and avoid, at every stage
-- `knowledge/editorial-principles.md`: every stage
-- `skills/accuracy-review/SKILL.md`: Stage 6, criterion 9
-- `skills/writing-clearly-and-concisely/SKILL.md`: Stage 6, before scoring
+Save as a draft through the store (files: `outputs/drafts/`; Quiver: `save_content`, status draft), with the front matter in [output-format.md](output-format.md). `publish_date` stays null until the person schedules the piece. Why: `content-publish` reads it; an early date schedules a post nobody approved.
 
 ## Start
 
@@ -89,3 +40,20 @@ When invoked, ask briefly:
 3. What should technical claims be checked against? (A docs URL, repo, spec, or package. Skip if the post makes none.)
 
 Then enter Stage 0.
+
+## Which note to open for which task
+
+| Task | Open |
+|---|---|
+| Stage 0: starting from a formed take or a seed topic | [entry-points.md](entry-points.md) |
+| The pipeline, stage by stage (start here) | [workflow-stages.md](workflow-stages.md) |
+| Stage 1: finding the core insight | [insight-prompts.md](insight-prompts.md) |
+| Stage 1: picking the post's format | [content-formats.md](content-formats.md) |
+| Stage 2: the headline | [headline-formulas.md](headline-formulas.md) |
+| Stage 3: the shape of the argument | [messaging-frameworks.md](messaging-frameworks.md) |
+| Stage 3: the narrative under it | [story-shapes.md](story-shapes.md) |
+| Stage 4: placing triggers at story beats | [psychological-triggers.md](psychological-triggers.md) |
+| Stage 6: the quality gate | [quality-criteria.md](quality-criteria.md) |
+| Saving the draft and its front matter | [output-format.md](output-format.md) |
+
+Also read: `profile/voices/<slug>.md` (Stages 2, 4, and 6); `system/store context <product>` output (every stage); `knowledge/editorial-principles.md` (every stage); `skills/accuracy-review/SKILL.md` (Stage 6, criterion 9); `skills/writing-clearly-and-concisely/SKILL.md` (Stage 6, before scoring).

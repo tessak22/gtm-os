@@ -5,7 +5,7 @@ description: "Monthly plain-facts review for a manager or exec: the month's key 
 
 # Leadership report (monthly)
 
-Load `job-conventions` first and run its Step 0 for the product. This skill wins on job-specific steps. Never silent: the draft ships even when sources fail (say which).
+Load `job-conventions` first and run its Step 0 for the product. This skill wins on job-specific steps. Never silent: the draft ships even when sources fail (say which). Why: the person needs a draft every month; a gap they can see beats no report.
 
 ## Inputs
 
@@ -16,18 +16,11 @@ The job runs every Monday and does nothing outside the first-Monday week of the 
 
 ## Sources
 
-Max 60 tool calls. If the budget runs short, drop connectors first, then content, and mark them unavailable. Missing = **unavailable**, never zero; name the failed source.
+Max 60 tool calls. If the budget runs short, drop connectors first, then content, and mark them unavailable. Why: the weekly reports hold the core numbers; connectors and content only fill in around them. Missing = **unavailable**, never zero; name the failed source. Why: a zero in front of an exec reads as a real collapse.
 
-1. **Weekly reports.** Read every `weekly-report` report for the product dated in the period, through the store's prior-report path (files: `outputs/reports/YYYY/MM/weekly-report-<product>-<date>.md`; Quiver: `list_artifacts`, `get_artifact`). These are the main source for the numbers. Build period values from the weekly rows, never by re-deriving a metric:
-   - Counts (new signups, new accounts, new developers): sum of the weekly values in the period.
-   - Per-user and active-user numbers: average of the weekly values in the period (say "weekly average").
-   - Rates: sum of the weekly numerators over the sum of the weekly denominators (for example 34 of 312 new accounts).
-   - Count only weeks that start inside the period. Say how many weeks were available.
-2. **Analytics connectors (optional, reads only).** Only the tools listed in the job facts. Use them to fill gaps the weekly reports left, never to replace a number the weekly reports already hold. A number the connectors cannot give gets "not tracked" and the data that is missing. Never estimate.
-3. **Feedback themes.** Research entries and inbox items in the period whose titles start `Feedback:` (files: `knowledge/inbox/`; Quiver: `list_research_entries`). Group by theme, count per theme. No customer names.
-4. **Shipped changes.** Reports and notes in the period that record shipped product changes (changelog posts, release notes the store holds). Titles and one line each, linked.
-5. **Content and GTM results.** Content published in the period (files: `outputs/drafts/` with `published: true` and a `publish_date` in the period; Quiver: `list_content`), the headline lines of the period's weekly reports, and any performance log the store holds.
-6. **Targets.** Only targets written down: `profile/<product>/product.md` sections named goals, targets, or OKRs (files mode), or campaigns and artifacts whose titles contain `OKR`, `goal`, `target`, or `roadmap` (Quiver). Any metric without a written target gets "target: unknown". Never invent a target or a pace.
+Gather six sources in order: weekly reports (the main source), analytics connectors, feedback themes, shipped changes, content and GTM results, and written targets. How to read each, and how to build period values from weekly rows, is in [sources.md](sources.md).
+
+Never estimate a number, and never invent a target or a pace; a metric with no source is "not tracked" and one with no written target is "target: unknown". Why: an estimate or invented target in a leadership report gets repeated as fact.
 
 ## Anomalies
 
@@ -35,43 +28,40 @@ For each key number and rate, compare the period with the one before. A drop of 
 
 ## Style (leadership audience)
 
-- Lead each line with the bet behind the work and what it will show, then the number. Example: "Quickstart rewrite, betting it shortens time to first result: median 3 days in the period, from 5.5 the month before (source)."
-- Plain facts with sources. No "I". No combative verbs. No unproven outcome claims. No apology, justification, or framing.
-- Never request sign-off, approval, or feedback in the body. No "Asks" section.
-- Every rate shows numerator, denominator, period. No em dashes. Words to avoid from the store never appear. No customer or user names.
+- Lead each line with the bet behind the work and what it will show, then the number. Why: leadership reads for what the work is meant to prove, not a list of activity. Example: "Quickstart rewrite, betting it shortens time to first result: median 3 days in the period, from 5.5 the month before (source)."
+- Plain facts with sources. No "I". No combative verbs. No unproven outcome claims. No apology, justification, or framing. Why: the report is about the business, and claims an exec repeats must hold up.
+- Never request sign-off, approval, or feedback in the body. No "Asks" section. Why: the report informs; asks in the body put the reader on the spot and stall the update.
+- Every rate shows numerator, denominator, period. No em dashes. Words to avoid from the store never appear. No customer or user names. Why: the same voice and privacy rules as every report, checked after the run.
 
 ## Report
 
-Title `Leadership Report <Month YYYY>` (the period). Under about 12,000 characters.
+Title `Leadership Report <Month YYYY>` (the period). Under about 12,000 characters. Why: an exec reads it in one sitting.
 
-```
-# Leadership Report <Month YYYY> (<product>)
-
-## Summary            (three lines: the biggest moves, each a number with its change and source)
-## Key numbers        (table: number, this period, last period, change, target)
-## Anomalies          (15%+ drops, or "None")
-## Feedback themes
-## Shipped
-## Content and GTM results
-## Targets            (each written target, current value; unknowns marked unknown)
-## Sources and gaps   (weekly reports used, connectors used, what was unavailable)
-```
+Use the sections and order in [report-format.md](report-format.md).
 
 ## Save
 
-Save through the store per `job-conventions` (job `leadership-report`). It is a draft for the person to polish. A rerun for the same period replaces the saved report, never a second one. If the save fails twice, print the report and `Store save failed: <error>`.
+Save through the store per `job-conventions` (job `leadership-report`). It is a draft for the person to polish. A rerun for the same period replaces the saved report, never a second one. Why: two drafts for one month invite sending the wrong one. If the save fails twice, print the report and `Store save failed: <error>`.
 
 ## Decisions
 
-End the report and the session output with one line, plus at most one anomaly line:
+End the report and the session output with one line, plus at most one anomaly line. Why: this job's only real action is sending the draft; more lines bury it.
 
 ```
 ## Decisions
 - D1 | <product> | leadership-report | Polish and send the <Month YYYY> leadership report? | recommend: yes | evidence: <newest weekly report path or URL> | artifact: <saved report path or URL>
 ```
 
-A second line only when an anomaly crossed the threshold and the weekly reports have not already raised it:
+A second line only when an anomaly crossed the threshold and the weekly reports have not already raised it. Why: the person already said yes or no to it once that week.
 
 ```
 - D2 | <product> | leadership-report | Add a task to investigate the <n>% drop in <number> in <Month YYYY>? | recommend: yes | evidence: <source link> | artifact: <saved report path or URL>
 ```
+
+## Which note to open for which task
+
+| Task | Open |
+|---|---|
+| Reading each source and building period values from weekly rows | [sources.md](sources.md) |
+| Writing the draft (sections and order) | [report-format.md](report-format.md) |
+| Checking your draft before you finish | [expectations.md](expectations.md) |

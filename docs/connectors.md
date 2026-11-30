@@ -175,7 +175,7 @@ Ask Claude, or schedule it daily: "check routed feedback for shipped work." For 
 
 **The reply posts only after a yes in `/morning`.** On the yes, `/morning` records the approval, checks it, and posts the reply with `gh issue comment <url> --body-file <draft>`, then closes the issue with `gh issue close <url>`. This is the only public action anywhere in GTM OS, and it happens only on your yes to that specific item. Feedback from meetings or private channels gets a printed draft for you to send yourself.
 
-Out of the box, `/morning` never posts. When you set up this step, ask Claude to add one row to the action table in `skills/morning/SKILL.md` for these reply decisions (post the approved draft with `gh issue comment`, then `gh issue close`), and run `system/review` on that change before you use it.
+Out of the box, `/morning` never posts. When you set up this step, ask Claude to add one row to the action table in `skills/morning/actions.md` for these reply decisions (post the approved draft with `gh issue comment`, then `gh issue close`), and run `system/review` on that change before you use it.
 
 ### 4. Trends
 

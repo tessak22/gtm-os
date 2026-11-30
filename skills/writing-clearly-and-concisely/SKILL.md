@@ -7,7 +7,7 @@ description: "Tighten prose with the rules from William Strunk Jr.'s The Element
 
 Apply Strunk's rules to prose paragraphs. The goal is plain, specific sentences where every word earns its place. The rules below are summarized in this skill's own words; the original 1918 text is public domain (Project Gutenberg, https://www.gutenberg.org/ebooks/37134). If you saved the full text as `elements-of-style.md` next to this file (see `skills/THIRD-PARTY.md`), consult its Section V for word-usage edge cases.
 
-Voice comes first: when a rule here conflicts with the author's profile in `profile/voices/` (for example, the author uses deliberate fragments for emphasis), the profile wins for that pattern. Words to avoid come from the product context (`system/store context <product>`).
+Voice comes first: when a rule here conflicts with the author's profile in `profile/voices/` (for example, the author uses deliberate fragments for emphasis), the profile wins for that pattern. Why: the profile is how the author really writes; flattening it makes the piece sound like nobody. Words to avoid come from the product context (`system/store context <product>`).
 
 ## When to use
 
@@ -20,9 +20,11 @@ Voice comes first: when a rule here conflicts with the author's profile in `prof
 - API reference, changelogs, READMEs, quickstarts
 - Code-heavy tutorials, or any file where code blocks outnumber prose paragraphs
 
+Why: reference writing has its own conventions (fragments in tables, imperative steps, exact names), and these rules would rewrite them into worse docs.
+
 ## Low-context strategy
 
-On a long draft in a long session, hand the draft to a subagent with this skill and ask for the corrected paragraphs plus a list of changes, instead of loading everything into the main context.
+On a long draft in a long session, hand the draft to a subagent with this skill and ask for the corrected paragraphs plus a list of changes, instead of loading everything into the main context. Why: a long draft plus its corrections crowds out the rest of the session's work.
 
 ## The rules
 
@@ -59,5 +61,5 @@ Watch for: affect and effect, comprise and compose, which and that, less and few
 1. Read the whole draft once without editing.
 2. Check each prose paragraph against rules 8 to 18, then 1 to 7.
 3. Check word choice against the misused-words list.
-4. Rewrite each sentence that breaks a rule. Keep the author's meaning and voice.
+4. Rewrite each sentence that breaks a rule. Keep the author's meaning and voice. Why: the pass makes the writing clearer, not different; changed meaning is an error the author has to catch.
 5. Report the changes as a short list (before, after, rule number), or apply them directly when the calling skill says to.

@@ -5,7 +5,7 @@ description: "Core technical writing framework: developer-first ordering, struct
 
 # Technical writing
 
-The core principles and patterns for technical content. Before writing, read the product context with `system/store context <product>` for what the product is, who it is for, the voice, and the words to use and avoid. For claims about how the product behaves, check them with `accuracy-review` against the source the person names.
+The core principles and patterns for technical content. Before writing, read the product context with `system/store context <product>` for what the product is, who it is for, the voice, and the words to use and avoid. For claims about how the product behaves, check them with `accuracy-review` against the source the person names. Why: a well-written doc that is wrong costs the reader more than a rough one that is right.
 
 ## The developer-first principle
 
@@ -22,7 +22,7 @@ The reader wants to get something done. Get them there as fast as possible witho
 2. Architecture overview
 3. Eventually, some code
 
-For every section, ask: does this have to come before the working example? If not, put it after.
+For every section, ask: does this have to come before the working example? If not, put it after. Why: most readers stop reading once they have working code, so anything before it is a cost every reader pays.
 
 ## Content type structures
 
@@ -102,7 +102,7 @@ See `readme-writer` and `changelog` for the full versions.
 
 ## Terminology consistency
 
-Pick one term per concept and use it everywhere. Your words to use and words to avoid come from the product context. Keep a short table of your own in the product profile (`profile/<product>/voice.md`) or in Quiver's vocabulary fields, in this shape:
+Pick one term per concept and use it everywhere. Why: a developer reads a new word as a new thing, and goes looking for the difference. Your words to use and words to avoid come from the product context. Keep a short table of your own in the product profile (`profile/<product>/voice.md`) or in Quiver's vocabulary fields, in this shape:
 
 | Use | Not |
 |---|---|

@@ -20,4 +20,10 @@ A `hello` decision needs no action. On a yes, mark it done. On a skip, mark it s
 
 ## As a template
 
-`/add-a-job` copies this folder. A real job deletes `NO_SESSION` and `WORK` from `job.sh`, sets `SCHEDULE`, `PROMPT`, and `ALLOWED_TOOLS`, and rewrites this file with its own steps. It follows `job-conventions` for the store, dedupe, voice, the silent rule, and the Decisions block.
+`/add-a-job` copies this folder. A real job deletes `NO_SESSION` and `WORK` from `job.sh` (Why: those make the runner skip the Claude session, and a real job needs one), sets `SCHEDULE`, `PROMPT`, and `ALLOWED_TOOLS`, and rewrites this file with its own steps. It follows `job-conventions` for the store, dedupe, voice, the silent rule, and the Decisions block. Why: one shared copy of those rules keeps every job consistent and lets a fix land in one place.
+
+## Which note to open for which task
+
+| Task | Open |
+|---|---|
+| Checking the run's output before you finish (what it must do, expect, and never do) | [expectations.md](expectations.md) |

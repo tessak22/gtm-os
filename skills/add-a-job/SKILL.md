@@ -5,47 +5,33 @@ description: "Walks the person through creating a new scheduled job: interviews 
 
 # Add a job
 
-Help the person turn a repeated task into a job. They may not be technical: you write every file and run every command, and explain each step in a sentence. Ask one question at a time.
+Help the person turn a repeated task into a job: interview them, write the folder, check it, and turn it on only when they say yes.
 
-A job drafts and proposes; it never acts. If what they describe would post, publish, send, spend, or merge, say so plainly and shape it into a job that drafts the thing and raises a decision instead.
+## Rules, and why
 
-## 1. Interview
+1. **You write every file and run every command, and explain each step in a sentence.** Why: the person may not be technical; they decide, you type.
+2. **Ask one question at a time.** Why: a list of questions gets half-answered; one at a time gets a real answer to each.
+3. **A job drafts and proposes; it never acts.** If what they describe would post, publish, send, spend, or merge, say so plainly and shape it into a job that drafts the thing and raises a decision instead. Why: nothing in GTM OS acts in public on its own; the person approves in `/morning`.
+4. **The name is lowercase letters, numbers, and hyphens, and must not match a folder in `jobs/` or `skills/`.** Why: the name is the folder, the skill link, and the schedule entry; a clash would overwrite another skill.
+5. **Grant only the tools the interview named, scoped to the paths the job uses.** Never a bare `Read`, `Glob`, or `Grep`, never raw `curl`, and secrets only inside `PRE`. Why: a job runs unattended, so every extra tool is a way to leak or act with no one watching.
+6. **Fix every leak-scan and review finding, and test-run it with the person, before it goes on the schedule.** Why: the first unattended run should not be the first time anyone reads its output.
+7. **Add it to the schedule only on a yes.** Why: turning on a job is the person's call; it still runs by hand without it.
 
-Ask, one at a time, with an example answer when they get stuck:
+## Skill shape (for every new job and skill)
 
-1. **What should it do?** One or two sentences in their words. ("Every Friday, find podcasts that interviewed founders in our space and suggest three to pitch.")
-2. **How often, and when?** Daily at a time, weekly on a day and time, or every N minutes (rare). Suggest a time after the existing jobs (see `SCHEDULE` lines in `jobs/*/job.sh`) and after the quiet hours in `os.conf`.
-3. **What does it read?** The web, the product context, past reports, a connector they already set up (`docs/connectors.md`).
-4. **What makes a result worth reporting?** This sets the threshold for the silent rule ("fewer than 2 new podcasts: stay quiet").
-5. **What should it ask you to approve?** These become its decisions. Each must be a task, a draft they post themselves, or a proposed profile change.
-6. **What must it never do or say?** Words, claims, sources to avoid. These become `Never:` lines.
-7. **Which products?** One, or all of them.
+Write the new `SKILL.md`, and any skill you add, in the shape `skills/knowledge/SKILL.md` shows:
 
-Pick a short name with them: lowercase letters, numbers, and hyphens (`podcast-scout`). It must not match an existing folder in `jobs/` or `skills/`.
+- **`SKILL.md` is always read.** It says what the skill is for, gives the rules with a short "Why:" after each, and ends with a "Which note to open for which task" table. Keep it under 6,000 bytes. Why: it loads into every session that touches the skill, so every extra line costs every run.
+- **Every rule gets a reason** in plain words, true to what the rule protects. Why: a rule with no reason gets followed literally and breaks on the case nobody wrote down.
+- **Notes are opened only when needed.** Step-by-step procedures, formats, long tables, and examples go in sibling `.md` files, each linked from the table. A job's `expectations.md` is linked there too. Why: the agent reads a note when the task needs it, not on every run.
+- **Scripts are run, never read.** Mechanics go in scripts; judgment goes in notes. Why: a script does a fixed step the same way every time, and reading it only spends the session's attention.
 
-## 2. Create the folder
+`tests/skill-shape.bats` checks the size, the links, and the table.
 
-Copy the template: `cp -R jobs/hello jobs/<name>`. Read every file in the copy, then rewrite each one:
+## Which note to open for which task
 
-- **`job.sh`:** keep the template's structure. Set `SCHEDULE` (`daily HH:MM`, `weekly <0-6> HH:MM` with 0 as Sunday, or `every <minutes>`), `PROMPT` (load `job-conventions`, then this job's `SKILL.md`, for the product in `GTM_PRODUCT`), and `ALLOWED_TOOLS` (only what step 1 named: web search and fetch, `Bash(system/fetch *)` for public JSON (never raw `curl`), `Bash(gh search *)`, `Bash(system/store *)`, `Bash(system/memory *)`, and a connector's read-only tools). Scope reads to the repo paths the job uses, such as `Read(skills/**)`, `Read(jobs/<name>/**)`, `Read(profile/**)`, `Read(outputs/**)`, and `Glob(./**)` and `Grep(./**)`; never a bare `Read`, `Glob`, or `Grep`. The runner adds the store tools for files or Quiver mode itself. Remove `NO_SESSION` from the template; a real job needs a session. Add `NEEDS_SECRETS` only if a `PRE` step needs a key, and fetch it inside `PRE`, never in the session.
-- **`SKILL.md`:** front matter with `name: <name>` and a one-paragraph `description`. Then the steps in plain words: what to gather, how to judge it, the threshold, the report sections, and the decisions it may raise. Point to `job-conventions` for store, dedupe, voice, silent rule, and the Decisions format instead of repeating them.
-- **`expectations.md`:** three kinds of lines the checks and reviewer read:
-  - `Do: ...` what every run must do.
-  - `Expect: ...` what a good report looks like.
-  - `Never: ...` what it must never do or say. Put a banned literal phrase in backticks; the checks fail any report that contains it.
-- **`README.md`:** what it does, when it runs, what it needs, and a short sample of its output, for a person browsing the folder.
-
-## 3. Check it
-
-1. Run `system/checks/leak-scan jobs/<name>` and fix anything it flags.
-2. Run `system/review --paths "jobs/<name>/**"`. Fix each finding and run it again until it prints no findings.
-3. Do a test run: `FORCE=1 system/run-job <name> <product>`, in the background if it may take a while. Open the report with the person and ask if it is what they wanted. Adjust the `SKILL.md` and run again until they are happy.
-
-## 4. Turn it on (only on a yes)
-
-Ask: "Want this to run on its schedule?"
-
-- Yes: add the name to `ENABLED_JOBS` in `os.conf`, then run `system/schedule install` (it also links the job so Claude Code can find it). Confirm with `system/schedule list`.
-- No: leave it off. It still runs by hand any time with `system/run-job <name>`.
-
-Tell them where it lives (`jobs/<name>/`) and that `/morning` will show its decisions. If they stated a preference along the way, save it as a memory note per `AGENTS.md`.
+| Task | Open |
+|---|---|
+| Interviewing the person: what it does, how often, what it reads, the threshold, decisions, `Never:` lines, products, the name | [interview.md](interview.md) |
+| Writing `job.sh`, `SKILL.md`, `expectations.md`, and `README.md` from the `jobs/hello` template | [create-the-folder.md](create-the-folder.md) |
+| Leak scan, review, test run, and turning it on | [check-and-turn-on.md](check-and-turn-on.md) |
