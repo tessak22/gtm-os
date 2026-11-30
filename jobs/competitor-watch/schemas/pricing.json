@@ -1,0 +1,64 @@
+{
+  "title": "Pricing page",
+  "description": "The competitor's pricing page. Empty tiers means pricing is not public; treat it as 'contact us', which is itself a signal that the product is enterprise-only. has_free_tier is a key differentiator; track it over time. per_unit pricing (per seat, per call, per deployment) signals a usage-based model; a missing per_unit does not prove there is none. If the page needs JavaScript to show its content and the fetch comes back thin, report it as a failure instead of guessing.",
+  "type": "object",
+  "properties": {
+    "tiers": {
+      "type": "array",
+      "description": "All pricing tiers as displayed on the page",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Tier name e.g. Starter, Pro, Enterprise"
+          },
+          "price": {
+            "type": "string",
+            "description": "Price as displayed, e.g. $49/mo or Contact us. Preserve exact format."
+          },
+          "billing_period": {
+            "type": "string",
+            "description": "monthly, annual, one-time, etc."
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Key features included in this tier"
+          },
+          "per_unit": {
+            "type": "string",
+            "description": "Per-unit pricing if present, e.g. $0.01 per API call or $5 per seat/mo"
+          },
+          "cta": {
+            "type": "string",
+            "description": "Call-to-action button text, e.g. Start free, Contact sales"
+          },
+          "is_self_serve": {
+            "type": "boolean",
+            "description": "True if the user can sign up without talking to sales"
+          }
+        }
+      }
+    },
+    "has_free_tier": {
+      "type": "boolean",
+      "description": "True if any free or freemium tier exists. Key competitive differentiator."
+    },
+    "free_tier_limits": {
+      "type": "string",
+      "description": "Key limits of the free tier if one exists, e.g. 1,000 API calls/mo"
+    },
+    "pricing_transparent": {
+      "type": "boolean",
+      "description": "False if pricing is hidden behind contact us. Opaque pricing is itself a competitive signal."
+    }
+  },
+  "required": [
+    "tiers",
+    "has_free_tier",
+    "pricing_transparent"
+  ]
+}

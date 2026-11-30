@@ -1,0 +1,34 @@
+{
+  "title": "Documentation site",
+  "description": "The competitor's docs home. Empty sections means the docs may not be public or could not be read; sections that disappear can signal deprecations. No API reference, SDK docs, or tutorials each point to a content opportunity. If the page needs JavaScript to show its content and the fetch comes back thin, report it as a failure instead of guessing.",
+  "type": "object",
+  "properties": {
+    "last_update_date": {
+      "type": "string",
+      "description": "Date the docs were last updated if shown. Null if not visible."
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Top-level navigation sections in the docs, e.g. Quickstart, API Reference, Guides"
+    },
+    "has_api_reference": {
+      "type": "boolean",
+      "description": "True if a formal API reference section exists. Absence is a content opportunity."
+    },
+    "has_sdk_docs": {
+      "type": "boolean",
+      "description": "True if official SDK documentation exists for at least one language."
+    },
+    "has_tutorials": {
+      "type": "boolean",
+      "description": "True if tutorial or getting-started guides exist beyond basic quickstart."
+    }
+  },
+  "required": [
+    "sections",
+    "has_api_reference"
+  ]
+}

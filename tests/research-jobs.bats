@@ -1,0 +1,175 @@
+#!/usr/bin/env bats
+load helpers
+
+JOBS="rival-intel community-signals event-brief prospect-scan sponsorships"
+EVAL_JOBS="rival-intel community-signals"
+# Captured before setup_repo points HOME at a temp dir, so the private denylist is still found.
+REAL_DENYLIST="$HOME/.config/gtm-os/leak-denylist.txt"
+
+setup() {
+  setup_repo
+}
+
+# source_job <job> [run-date] -> sources job.sh in a clean bash with the runner's exports, then runs the checks in $CHECK.
+source_job() {
+  GTM_PRODUCT=acme-api GTM_STORE_MODE=files GTM_RUN_DATE="${2:-2026-03-10}" \
+    bash -c 'set -eu; cd "$GTM_ROOT"; . "jobs/$1/job.sh"; eval "$CHECK"' _ "$1"
+}
+
+@test "every job folder has the four files" {
+  for j in $JOBS; do
+    for f in job.sh SKILL.md expectations.md README.md; do
+      [ -s "$GTM_ROOT/jobs/$j/$f" ] || { echo "missing jobs/$j/$f"; return 1; }
+    done
+  done
+}
+
+@test "every job.sh sources cleanly and defines SCHEDULE, PROMPT, and ALLOWED_TOOLS" {
+  CHECK='[ -n "$SCHEDULE" ] && [ -n "$PROMPT" ] && [ "${#ALLOWED_TOOLS[@]}" -gt 0 ]'
+  export CHECK
+  for j in $JOBS; do
+    run source_job "$j"
+    [ "$status" -eq 0 ] || { echo "$j: $output"; return 1; }
+  done
+}
+
+@test "schedules match the plan" {
+  export CHECK='echo "$SCHEDULE"'
+  run source_job rival-intel;       [ "$output" = "daily 09:00" ]
+  run source_job community-signals; [ "$output" = "daily 09:10" ]
+  run source_job event-brief;       [ "$output" = "weekly 1 09:40" ]
+  run source_job prospect-scan;     [ "$output" = "weekly 2 09:40" ]
+  run source_job sponsorships;      [ "$output" = "weekly 3 09:40" ]
+}
+
+@test "every PROMPT loads job-conventions and its own skill and names the product" {
+  export CHECK='echo "$PROMPT"'
+  for j in $JOBS; do
+    run source_job "$j"
+    [[ "$output" == *"job-conventions skill"* ]] || { echo "$j: no job-conventions"; return 1; }
+    [[ "$output" == *"the $j skill"* ]] || { echo "$j: no own skill"; return 1; }
+    [[ "$output" == *"Product: acme-api."* ]] || { echo "$j: no product"; return 1; }
+    [[ "$output" == *"Decisions block"* ]] || { echo "$j: no Decisions block"; return 1; }
+  done
+}
+
+@test "every PRE runs and prints the run date" {
+  export CHECK='PRE'
+  for j in $JOBS; do
+    run source_job "$j" 2026-03-10
+    [ "$status" -eq 0 ] || { echo "$j: $output"; return 1; }
+    [[ "$output" == *"Local run date: 2026-03-10"* ]] || { echo "$j: $output"; return 1; }
+  done
+}
+
+@test "rival-intel runs weekly mode on Mondays only" {
+  export CHECK='echo "$PROMPT"'
+  run source_job rival-intel 2026-03-09
+  [[ "$output" == *"WEEKLY mode first"* ]]
+  run source_job rival-intel 2026-03-10
+  [[ "$output" != *"WEEKLY"* ]]
+  [[ "$output" == *"Run DAILY mode."* ]]
+}
+
+@test "optional connectors add tools only when turned on" {
+  export CHECK='printf "%s\n" "${ALLOWED_TOOLS[@]}"'
+  run source_job community-signals
+  [[ "$output" != *mcp__mentiondrop__* ]]
+  CONNECTORS="mentiondrop producthunt" run source_job community-signals
+  [[ "$output" == *mcp__mentiondrop__get_pain_signals* ]]
+  [[ "$output" == *mcp__producthunt__* ]]
+  CRM_TOOLS="mcp__crm__search mcp__crm__create" run source_job prospect-scan
+  [[ "$output" == *mcp__crm__search* ]]
+}
+
+@test "every expectations.md has Do, Expect, and Never lines" {
+  for j in $JOBS; do
+    f="$GTM_ROOT/jobs/$j/expectations.md"
+    grep -q '^Do: ' "$f" && grep -q '^Expect: ' "$f" && grep -q '^Never: ' "$f" || { echo "$j"; return 1; }
+  done
+}
+
+@test "every SKILL.md has name and description front matter matching the job" {
+  for j in $JOBS; do
+    f="$GTM_ROOT/jobs/$j/SKILL.md"
+    [ "$(sed -n 1p "$f")" = "---" ] || { echo "$j: no front matter"; return 1; }
+    grep -qx "name: $j" "$f" || { echo "$j: name"; return 1; }
+    grep -q '^description: ' "$f" || { echo "$j: description"; return 1; }
+  done
+}
+
+@test "leak scan is clean on the research jobs and the eval runner" {
+  local paths=() j
+  for j in $JOBS; do paths+=("jobs/$j"); done
+  paths+=("system/eval" "tests/research-jobs.bats")
+  cd "$GTM_ROOT"
+  if [ -f "$REAL_DENYLIST" ]; then
+    run system/checks/leak-scan --denylist "$REAL_DENYLIST" "${paths[@]}"
+  else
+    run system/checks/leak-scan "${paths[@]}"
+  fi
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "no em dashes in jobs" {
+  cd "$GTM_ROOT"
+  run grep -rn $'\xe2\x80\x94' jobs/rival-intel jobs/community-signals jobs/event-brief jobs/prospect-scan jobs/sponsorships system/eval
+  [ "$status" -eq 1 ]
+}
+
+# Fake harness: finds the "Case: case-N" line in its prompt and echoes that case's expected decisions.
+# FLIP=yes|no forces every recommend field, to prove the runner catches a mismatch.
+install_fake_claude() {
+  export ARGV_FILE="$BATS_TEST_TMPDIR/claude-argv"
+  fake_bin claude '
+printf "%s\n" "$@" > "$ARGV_FILE"
+name="$(printf "%s\n" "$@" | sed -n "s/^Case: \(case-[0-9]*\)$/\1/p" | head -1)"
+line="$(grep "^$name:" "$EXPECTED_FILE" | head -1)"
+set -- ${line#*:}
+if [ "$1" = none ]; then echo "fake: nothing new (threshold 2)."; exit 0; fi
+n=1
+while [ "$#" -ge 2 ]; do
+  echo "- D$n | acme-api | $1 | Do thing $n? | recommend: ${FLIP:-$2} | evidence: https://example.com/$n | artifact: outputs/reports/x.md"
+  n=$((n + 1)); shift 2
+done'
+}
+
+@test "eval runner passes worked examples with a fake claude" {
+  install_fake_claude
+  set_conf MODEL_DEFAULT "fake-model"
+  for j in $EVAL_JOBS; do
+    export EXPECTED_FILE="$GTM_ROOT/jobs/$j/evals/expected.md"
+    run "$GTM_ROOT/system/eval" "$j"
+    [ "$status" -eq 0 ] || { echo "$j: $output"; return 1; }
+    [[ "$output" == *"PASS case-1"* ]]
+    [[ "$output" == *"PASS case-2"* ]]
+    grep -qx -- '--model' "$ARGV_FILE"
+    grep -qx -- 'fake-model' "$ARGV_FILE"
+    grep -qx -- '-p' "$ARGV_FILE"
+  done
+}
+
+@test "eval runner fails a case whose recommend differs" {
+  install_fake_claude
+  export EXPECTED_FILE="$GTM_ROOT/jobs/rival-intel/evals/expected.md"
+  FLIP=no run "$GTM_ROOT/system/eval" rival-intel
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL case-1"* ]]
+  [[ "$output" == *"PASS case-2"* ]]
+}
+
+@test "eval runner rejects a job without evals" {
+  run "$GTM_ROOT/system/eval" event-brief
+  [ "$status" -eq 2 ]
+  run "$GTM_ROOT/system/eval" "../etc"
+  [ "$status" -eq 2 ]
+}
+
+@test "every eval case has an expected line" {
+  for j in $EVAL_JOBS; do
+    for c in "$GTM_ROOT/jobs/$j/evals"/case-*.md; do
+      n="$(basename "$c" .md)"
+      grep -q "^$n: " "$GTM_ROOT/jobs/$j/evals/expected.md" || { echo "$j $n"; return 1; }
+    done
+  done
+}

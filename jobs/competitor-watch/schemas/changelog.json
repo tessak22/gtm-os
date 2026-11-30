@@ -1,0 +1,26 @@
+{
+  "title": "Changelog or release notes",
+  "description": "The competitor's changelog or release notes page. recent_features is the main thing to compare between runs. A last_update_date that stops moving is a signal. Cadence: weekly means a high-velocity team, monthly steady, quarterly or irregular slower or shifting focus. If the page needs JavaScript to show its content and the fetch comes back thin, report it as a failure instead of guessing.",
+  "type": "object",
+  "properties": {
+    "last_update_date": {
+      "type": "string",
+      "description": "Date of the most recent changelog entry. Null if not visible or page unreachable."
+    },
+    "recent_features": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Features, fixes, or changes added in the last 90 days. One item per distinct change."
+    },
+    "cadence": {
+      "type": "string",
+      "description": "Observed update frequency: weekly, biweekly, monthly, quarterly, or irregular"
+    }
+  },
+  "required": [
+    "last_update_date",
+    "recent_features"
+  ]
+}

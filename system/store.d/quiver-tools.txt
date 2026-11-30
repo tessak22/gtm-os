@@ -1,0 +1,17 @@
+get_context
+list_competitors
+get_competitor
+get_competitive_intel
+save_artifact
+update_artifact
+list_artifacts
+get_artifact
+save_research_entry
+create_task
+list_tasks
+get_this_week
+get_content_calendar
+save_content
+propose_context_update
+log_performance
+log_content_metrics

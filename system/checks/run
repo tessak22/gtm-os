@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Deterministic checks on a job's output. Runs every rule in rules/*.sh.
+#
+# Usage: system/checks/run <output-file> --job <job> --product <product>
+# Exit 0 clean, 1 with one "FAIL <rule>: <detail>" line per problem, 2 bad usage.
+#
+# Each rules/<rule>.sh defines check_<rule, hyphens as underscores> <file> <job> <product>
+# and reports problems with chk_fail. Rules can use the helpers below.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR/.. source=lib/config.sh
+. "$HERE/../lib/config.sh"
+gtm_load_conf || exit 2
+# CHK_ROOT, CHK_TMP, and the chk_* helpers are used by the rule files sourced below.
+# shellcheck disable=SC2034
+CHK_ROOT="$(gtm_root)"
+
+file="" job="" product=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --job) job="${2:-}"; shift 2 ;;
+    --product) product="${2:-}"; shift 2 ;;
+    -h|--help) sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) echo "checks: unknown option $1" >&2; exit 2 ;;
+    *) file="$1"; shift ;;
+  esac
+done
+[ -n "$file" ] || { echo "checks: usage: system/checks/run <output-file> --job J --product P" >&2; exit 2; }
+[ -f "$file" ] || { echo "checks: output file not found: $file" >&2; exit 2; }
+if [ -n "$job" ] && ! [[ "$job" =~ ^[a-z0-9-]+$ ]]; then echo "checks: bad job name '$job'" >&2; exit 2; fi
+if [ -n "$product" ] && ! [[ "$product" =~ ^[a-z0-9-]+$ ]]; then echo "checks: bad product name '$product'" >&2; exit 2; fi
+
+CHK_TMP="$(mktemp -d)"
+trap 'rm -rf "$CHK_TMP"' EXIT
+CHK_FAILED=0
+
+# chk_fail <rule> <detail>
+chk_fail() { echo "FAIL $1: $2"; CHK_FAILED=1; }
+
+# chk_excerpt <text> -> trimmed, at most 90 characters
+# shellcheck disable=SC2329
+chk_excerpt() {
+  local t="$1"
+  t="${t#"${t%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"
+  if [ "${#t}" -gt 90 ]; then t="${t:0:87}..."; fi
+  printf '%s' "$t"
+}
+
+# chk_prose <file> [--no-decisions] [--no-urls]
+# Prints the file with the same line count: fenced code lines blank, inline `code` removed.
+# --no-decisions also blanks the Decisions block; --no-urls removes URLs and "quoted text".
+# shellcheck disable=SC2329
+chk_prose() {
+  local nd=0 nu=0 a
+  for a in "${@:2}"; do
+    case "$a" in --no-decisions) nd=1 ;; --no-urls) nu=1 ;; esac
+  done
+  awk -v nd="$nd" -v nu="$nu" '
+    /^[ \t]*```/ { code = !code; print ""; next }
+    code { print ""; next }
+    /^##[ \t]+Decisions[ \t]*$/ { dec = 1; print (nd ? "" : $0); next }
+    dec && /^#/ { dec = 0 }
+    {
+      line = $0
+      gsub(/`[^`]*`/, " ", line)
+      if (nu) { gsub(/https?:\/\/[^ \t)>|]+/, " ", line); gsub(/"[^"]*"/, " ", line) }
+      if (nd && dec) line = ""
+      print line
+    }' "$1"
+}
+
+# chk_decisions <file> -> "<line number><TAB><line>" for each "-" line in the Decisions block
+# shellcheck disable=SC2329
+chk_decisions() {
+  awk '
+    /^[ \t]*```/ { code = !code; next }
+    code { next }
+    /^##[ \t]+Decisions[ \t]*$/ { dec = 1; next }
+    dec && /^#/ { dec = 0 }
+    dec && /^[ \t]*-/ { sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); print NR "\t" $0 }' "$1"
+}
+
+for rule_file in "$HERE"/rules/*.sh; do
+  [ -f "$rule_file" ] || continue
+  rule="$(basename "$rule_file" .sh)"
+  # shellcheck source=/dev/null
+  . "$rule_file"
+  fn="check_$(printf '%s' "$rule" | tr '-' '_')"
+  if declare -F "$fn" >/dev/null; then
+    "$fn" "$file" "$job" "$product"
+  else
+    chk_fail "$rule" "rule file defines no $fn function"
+  fi
+done
+
+exit "$CHK_FAILED"

@@ -1,0 +1,27 @@
+{
+  "tiers": [
+    {
+      "name": "Free",
+      "price": "$0",
+      "billing_period": "monthly",
+      "features": [
+        "1,000 pages",
+        "Community support"
+      ],
+      "is_self_serve": true
+    },
+    {
+      "name": "Pro",
+      "price": "$49/mo",
+      "billing_period": "Monthly",
+      "features": [
+        "50,000 pages",
+        "Email support"
+      ],
+      "is_self_serve": true
+    }
+  ],
+  "has_free_tier": true,
+  "free_tier_limits": "  1,000 Pages   per MONTH ",
+  "pricing_transparent": true
+}

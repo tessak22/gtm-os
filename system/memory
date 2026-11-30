@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# GTM OS memory: events, seen items, runs, and decisions.
+# Backend from os.conf MEMORY_BACKEND: sqlite (default, state/memory.db), postgres, or none.
+#
+#   system/memory add --kind K --title T [--body B] [--source S] [--product P] [--job J]
+#                     [--session ID] [--tags a,b] [--trust T] [--links L] [--supersedes ID]
+#   system/memory search <query> [--limit N]          JSONL {id, created_at, kind, title, snippet}
+#   system/memory seen <job> <product> <key>          exit 0 seen, 1 not
+#   system/memory mark-seen <job> <product> <key> [--observation ID]
+#   system/memory recent [--kind K] [--limit N]       JSONL
+#   system/memory run-start <job> <product> <model> <job_hash>       prints run id
+#   system/memory run-end <id> <exit> <decision_count> [log_path]
+#   system/memory decision-upsert <date> <n> <product> <skill> <question> <recommend> <status> <line_hash> [result]
+#   system/memory export                              JSONL of every table
+#   system/memory normalize-key <key>                 prints the normalized item key
+set -u
+
+MEM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib/config.sh
+. "$MEM_DIR/lib/config.sh"
+gtm_load_conf || exit 2
+
+usage() {
+  sed -n '5,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  echo "usage: system/memory <command> ..." >&2
+  exit 2
+}
+
+die() { echo "memory: $*" >&2; exit 2; }
+
+need_int() { [[ "$2" =~ ^[0-9]+$ ]] || die "$1 must be a whole number (got '$2')"; }
+
+# item_key normalization: lowercase scheme and host, drop utm_* params and trailing slash.
+# Keys that are not URLs are returned unchanged.
+normalize_key() {
+  local k="$1" scheme authority rest frag="" query="" path host userinfo="" out="" param kept=""
+  if ! [[ "$k" =~ ^([A-Za-z][A-Za-z0-9+.-]*)://([^/?#]*)(.*)$ ]]; then
+    printf '%s\n' "$k"
+    return
+  fi
+  scheme="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')"
+  authority="${BASH_REMATCH[2]}"
+  rest="${BASH_REMATCH[3]}"
+  host="$authority"
+  case "$authority" in *@*) userinfo="${authority%@*}@"; host="${authority##*@}" ;; esac
+  host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
+  case "$rest" in *'#'*) frag="#${rest#*#}"; rest="${rest%%#*}" ;; esac
+  path="$rest"
+  case "$rest" in *'?'*) query="${rest#*\?}"; path="${rest%%\?*}" ;; esac
+  while [ "${path%/}" != "$path" ]; do path="${path%/}"; done
+  if [ -n "$query" ]; then
+    while :; do
+      param="${query%%&*}"
+      if [ -n "$param" ]; then
+        case "$(printf '%s' "${param%%=*}" | tr '[:upper:]' '[:lower:]')" in
+          utm_*) ;;
+          *) kept="${kept:+$kept&}$param" ;;
+        esac
+      fi
+      [ "$query" = "${query#*&}" ] && break
+      query="${query#*&}"
+    done
+  fi
+  out="$scheme://$userinfo$host$path"
+  [ -n "$kept" ] && out="$out?$kept"
+  printf '%s\n' "$out$frag"
+}
+
+# Turn free text into a safe full-text query: each word becomes a quoted phrase, joined by OR.
+# Prints nothing when the text has no searchable words.
+fts_query() {
+  local text="${1//\"/ }" word q=""
+  set -f # words like * must not expand to file names; runs in a subshell
+  for word in $text; do
+    [[ "$word" =~ ^[[:punct:]]+$ ]] && continue
+    q="${q:+$q OR }\"$word\""
+  done
+  printf '%s' "$q"
+}
+
+[ $# -ge 1 ] || usage
+cmd="$1"; shift
+
+if [ "$cmd" = normalize-key ]; then
+  [ $# -eq 1 ] || usage
+  normalize_key "$1"
+  exit 0
+fi
+
+case "$cmd" in
+  add|search|seen|mark-seen|recent|run-start|run-end|decision-upsert|export) ;;
+  -h|--help|help) usage ;;
+  *) usage ;;
+esac
+
+BACKEND="$(gtm_conf MEMORY_BACKEND sqlite)"
+if [ "$BACKEND" = none ]; then
+  [ "$cmd" = seen ] && exit 1
+  exit 0
+fi
+# shellcheck source=/dev/null
+. "$MEM_DIR/memory.d/$BACKEND.sh"
+
+case "$cmd" in
+  add)
+    kind="" title="" body="" source="person" product="" job="" session="" tags="" trust="" links="" supersedes=""
+    while [ $# -gt 0 ]; do
+      [ $# -ge 2 ] || die "$1 needs a value"
+      case "$1" in
+        --kind) kind="$2" ;;
+        --title) title="$2" ;;
+        --body) body="$2" ;;
+        --source) source="$2" ;;
+        --product) product="$2" ;;
+        --job) job="$2" ;;
+        --session) session="$2" ;;
+        --tags) tags="$2" ;;
+        --trust) trust="$2" ;;
+        --links) links="$2" ;;
+        --supersedes) supersedes="$2" ;;
+        *) die "unknown option $1" ;;
+      esac
+      shift 2
+    done
+    [ -n "$kind" ] || die "add needs --kind"
+    [ -n "$title" ] || die "add needs --title"
+    [[ "$kind" =~ ^[a-z][a-z0-9-]*$ ]] || die "kind must be lowercase words joined by hyphens (got '$kind')"
+    case "$trust" in ""|verified|reported|guess) ;; *) die "trust must be verified, reported, or guess" ;; esac
+    [ -z "$supersedes" ] || need_int --supersedes "$supersedes"
+    mem_add "$kind" "$title" "$body" "$source" "$product" "$job" "$session" "$tags" "$trust" "$links" "$supersedes"
+    ;;
+  search)
+    query="" limit=10
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --limit) [ $# -ge 2 ] || die "--limit needs a value"; limit="$2"; shift 2 ;;
+        *) query="${query:+$query }$1"; shift ;;
+      esac
+    done
+    need_int --limit "$limit"
+    q="$(fts_query "$query")"
+    [ -n "$q" ] || exit 0
+    mem_search "$q" "$limit"
+    ;;
+  seen)
+    [ $# -eq 3 ] || usage
+    mem_seen "$1" "$2" "$(normalize_key "$3")"
+    ;;
+  mark-seen)
+    [ $# -eq 3 ] || [ $# -eq 5 ] || usage
+    obs=""
+    if [ $# -eq 5 ]; then
+      [ "$4" = --observation ] || usage
+      need_int --observation "$5"
+      obs="$5"
+    fi
+    mem_mark_seen "$1" "$2" "$(normalize_key "$3")" "$obs"
+    ;;
+  recent)
+    kind="" limit=20
+    while [ $# -gt 0 ]; do
+      [ $# -ge 2 ] || die "$1 needs a value"
+      case "$1" in
+        --kind) kind="$2" ;;
+        --limit) limit="$2" ;;
+        *) die "unknown option $1" ;;
+      esac
+      shift 2
+    done
+    need_int --limit "$limit"
+    mem_recent "$kind" "$limit"
+    ;;
+  run-start)
+    [ $# -eq 4 ] || usage
+    mem_run_start "$1" "$2" "$3" "$4"
+    ;;
+  run-end)
+    [ $# -eq 3 ] || [ $# -eq 4 ] || usage
+    need_int "run id" "$1"
+    [[ "$2" =~ ^-?[0-9]+$ ]] || die "exit code must be a number (got '$2')"
+    need_int "decision count" "$3"
+    mem_run_end "$1" "$2" "$3" "${4:-}"
+    ;;
+  decision-upsert)
+    [ $# -eq 8 ] || [ $# -eq 9 ] || usage
+    [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "date must be YYYY-MM-DD (got '$1')"
+    need_int "decision number" "$2"
+    case "$6" in yes|no) ;; *) die "recommend must be yes or no (got '$6')" ;; esac
+    case "$7" in open|done|skipped|failed) ;; *) die "status must be open, done, skipped, or failed (got '$7')" ;; esac
+    mem_decision_upsert "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "${9:-}"
+    ;;
+  export)
+    [ $# -eq 0 ] || usage
+    mem_export
+    ;;
+esac

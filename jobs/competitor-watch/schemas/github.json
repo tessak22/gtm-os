@@ -1,0 +1,67 @@
+{
+  "title": "GitHub repository",
+  "description": "The competitor's main public repository page. Watch stars and forks for growth velocity, not just size. Active contributors in the last 90 days matter more than the all-time total. Many open issues with slow releases points to developer pain. Release naming shows how the team ships. Topic changes reveal positioning shifts. If the page needs JavaScript to show its content and the fetch comes back thin, report it as a failure instead of guessing.",
+  "type": "object",
+  "properties": {
+    "stars": {
+      "type": "number",
+      "description": "Total GitHub stars. Track delta between scans for growth velocity."
+    },
+    "forks": {
+      "type": "number",
+      "description": "Total forks. High fork count relative to stars can signal active customization."
+    },
+    "contributors": {
+      "type": "number",
+      "description": "Active contributors in the last 90 days. Declining trend is a health signal."
+    },
+    "last_commit_date": {
+      "type": "string",
+      "description": "Date of the most recent commit to the default branch."
+    },
+    "open_issues": {
+      "type": "number",
+      "description": "Current open issue count. Combine with release frequency for velocity signal."
+    },
+    "open_prs": {
+      "type": "number",
+      "description": "Current open PR count. Many unmerged PRs can signal contributor friction."
+    },
+    "language": {
+      "type": "string",
+      "description": "Primary programming language as reported by GitHub."
+    },
+    "topics": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Repository topic tags. Changes over time reveal strategic positioning shifts."
+    },
+    "recent_releases": {
+      "type": "array",
+      "description": "Most recent 3-5 releases",
+      "items": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "Release title or tag name"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "stars",
+    "forks",
+    "open_issues",
+    "recent_releases"
+  ]
+}

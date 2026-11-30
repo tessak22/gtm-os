@@ -1,0 +1,272 @@
+#!/usr/bin/env bash
+# The morning decision queue: assemble the day file, record approvals, mark answers.
+#
+# Usage:
+#   system/decisions assemble             Build state/decisions/<local-date>.md from the inbox
+#   system/decisions approve <n>...       Record approval of open items (exit 2 if any is not open)
+#   system/decisions approved <n>         Exit 0 only if <n> was approved today and is unchanged since
+#   system/decisions mark <n> done|skipped|failed [result]
+#                                         Set the status (and result) of one item in place
+#
+# Inbox files (written by system/run-job): state/decisions/inbox/<UTC-ts>-<job>-<product>.md,
+# holding lines in the Decisions format:
+#   - D<n> | <product> | <skill> | <question>? | recommend: yes|no | evidence: <url> | artifact: <url-or-path>
+#
+# Day file, grouped under "## <product>" headings (os.conf product order, then others, then system):
+#   - <n> | open|done|skipped|failed | <skill> | <question> | recommend: .. | evidence: .. | artifact: ..[ | result: ..]
+# A same-day rerun keeps numbers and statuses and appends new items after the highest number.
+# The first run of a day carries the open items of the newest earlier day file forward, renumbered.
+# Consumed inbox files move to state/decisions/inbox/done/.
+#
+# line_hash: sha256 of an item line with its status and result fields removed. An approval
+# holds only while the line it approved is unchanged.
+# Every change is mirrored to system/memory decision-upsert when that command exists.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib/config.sh
+. "$HERE/lib/config.sh"
+gtm_load_conf || exit 2
+
+ROOT="$(gtm_root)"
+D="$(gtm_state)/decisions"
+INBOX="$D/inbox"
+DONE="$INBOX/done"
+APPROVED="$D/approved"
+TODAY="$(date +%F)"
+DAY="$D/$TODAY.md"
+MEMORY="$ROOT/system/memory"
+SEP=$'\037'
+
+usage() {
+  echo "usage: system/decisions assemble | approve <n>... | approved <n> | mark <n> done|skipped|failed [result]" >&2
+  exit 64
+}
+
+sha256() {
+  if command -v shasum >/dev/null 2>&1; then shasum -a 256 | cut -d' ' -f1
+  else sha256sum | cut -d' ' -f1
+  fi
+}
+
+# Parse the day file into records separated by US (\037; empty fields survive `read`), one per item:
+#   product  n  status  skill  question  recommend  evidence  artifact  result  hash_input
+parse_day() {
+  [ -f "$DAY" ] || return 0
+  awk '
+    function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+    function val(s, key) { s = trim(s); if (index(s, key ":") == 1) s = trim(substr(s, length(key) + 2)); return s }
+    /^## / { prod = trim(substr($0, 4)); next }
+    /^- [0-9]+ \|/ {
+      k = split(substr($0, 3), f, /[[:space:]]*\|[[:space:]]*/)
+      for (i = 1; i <= k; i++) f[i] = trim(f[i])
+      rec = ""; ev = ""; art = ""; res = ""; hin = "- " f[1]
+      for (i = 3; i <= k; i++) {
+        if (index(f[i], "result:") == 1) { res = val(f[i], "result"); continue }
+        hin = hin " | " f[i]
+        if (index(f[i], "recommend:") == 1) rec = val(f[i], "recommend")
+        else if (index(f[i], "evidence:") == 1) ev = val(f[i], "evidence")
+        else if (index(f[i], "artifact:") == 1) art = val(f[i], "artifact")
+      }
+      printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", prod, f[1], f[2], f[3], f[4], rec, ev, art, res, hin
+    }
+  ' "$DAY"
+}
+
+# Print the record for item <n>, or nothing.
+record_for() { parse_day | awk -F'\037' -v n="$1" '$2 == n { print; exit }'; }
+
+hash_of() { printf '%s' "$1" | sha256; }
+
+# memory_upsert <record> [status-override]
+memory_upsert() {
+  [ -x "$MEMORY" ] || return 0
+  local prod n status skill q rec res hin
+  IFS="$SEP" read -r prod n status skill q rec _ _ res hin <<< "$1"
+  [ -n "${2:-}" ] && status="$2"
+  if [ -n "$res" ]; then
+    "$MEMORY" decision-upsert "$TODAY" "$n" "$prod" "$skill" "$q" "$rec" "$status" "$(hash_of "$hin")" "$res" >/dev/null 2>&1 || true
+  else
+    "$MEMORY" decision-upsert "$TODAY" "$n" "$prod" "$skill" "$q" "$rec" "$status" "$(hash_of "$hin")" >/dev/null 2>&1 || true
+  fi
+}
+
+valid_n() { [[ "$1" =~ ^[0-9]+$ ]]; }
+
+cmd_assemble() {
+  mkdir -p "$INBOX" "$DONE"
+  local files=() prev="" f
+  shopt -s nullglob
+  files=("$INBOX"/*.md)
+  for f in "$D"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].md; do
+    [ "$(basename "$f" .md)" \< "$TODAY" ] && prev="$f"   # glob order is date order; keep the newest
+  done
+  shopt -u nullglob
+
+  # First run of the day: carry the newest earlier day's open items forward.
+  if [ ! -f "$DAY" ] && [ -n "$prev" ] && grep -qE '^- [0-9]+ \| open \|' "$prev"; then
+    awk -v today="$TODAY" '
+      BEGIN { print "# Decisions " today; print ""; print "Answer in plain language, for example \"yes to 1 and 3, skip 2\"." }
+      /^## / { prod = $0; next }
+      /^- [0-9]+ \| open \|/ {
+        if (prod != printed) { print ""; print prod; printed = prod }
+        sub(/^- [0-9]+ /, "- " (++n) " "); print
+      }
+    ' "$prev" > "$DAY.tmp.$$" && mv "$DAY.tmp.$$" "$DAY"
+  fi
+
+  local new_lines=""
+  if [ "${#files[@]}" -gt 0 ]; then
+    new_lines="$(grep -h -E '^- D[0-9]+[[:space:]]*\|' "${files[@]}" 2>/dev/null)"
+  fi
+
+  if [ -n "$new_lines" ]; then
+    local tmp
+    tmp="$(mktemp)"
+    {
+      [ -f "$DAY" ] && cat "$DAY"
+      echo "@@NEW@@"
+      printf '%s\n' "$new_lines"
+    } | awk -v today="$TODAY" -v products="${PRODUCTS:-}" '
+      function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+      function rank(p) {
+        if (p in PR) return PR[p]
+        if (p == "all") return np_conf + 1
+        if (p == "system") return np_conf + 3
+        return np_conf + 2
+      }
+      BEGIN {
+        np_conf = split(products, plist, /[[:space:]]+/)
+        for (i = 1; i <= np_conf; i++) PR[plist[i]] = i
+        maxrank = np_conf + 3
+        n = 0; m = 0; maxnum = 0; phase = "old"; prod = ""
+      }
+      $0 == "@@NEW@@" { phase = "new"; next }
+      phase == "old" && /^## / { prod = trim(substr($0, 4)); next }
+      phase == "old" && /^- [0-9]+ \|/ {
+        line = substr($0, 3)
+        num = trim(substr(line, 1, index(line, "|") - 1)) + 0
+        n++; P[n] = prod; NUM[n] = num; REST[n] = trim(substr(line, index(line, "|") + 1))
+        if (num > maxnum) maxnum = num
+        next
+      }
+      phase == "new" {
+        k = split(substr($0, 3), f, /[[:space:]]*\|[[:space:]]*/)
+        if (k < 4) next
+        p = trim(f[2]); if (p == "") p = "system"
+        rest = "open"
+        for (i = 3; i <= k; i++) rest = rest " | " trim(f[i])
+        m++; NP[m] = p; NREST[m] = rest
+      }
+      END {
+        # New items get numbers after the existing ones, in product order.
+        for (r = 1; r <= maxrank; r++)
+          for (i = 1; i <= m; i++)
+            if (rank(NP[i]) == r) { n++; maxnum++; P[n] = NP[i]; NUM[n] = maxnum; REST[n] = NREST[i] }
+        # Heading order: by rank, unknown products in order of first appearance.
+        np = 0
+        for (r = 1; r <= maxrank; r++)
+          for (i = 1; i <= n; i++)
+            if (rank(P[i]) == r && !(P[i] in seen)) { seen[P[i]] = 1; order[++np] = P[i] }
+        print "# Decisions " today
+        print ""
+        print "Answer in plain language, for example \"yes to 1 and 3, skip 2\"."
+        for (j = 1; j <= np; j++) {
+          print ""
+          print "## " order[j]
+          for (x = 1; x <= maxnum; x++)
+            for (i = 1; i <= n; i++)
+              if (P[i] == order[j] && NUM[i] == x) print "- " NUM[i] " | " REST[i]
+        }
+      }
+    ' > "$tmp" && mv "$tmp" "$DAY"
+  fi
+
+  for f in ${files[@]+"${files[@]}"}; do mv "$f" "$DONE/"; done
+
+  if [ -f "$DAY" ]; then
+    local r
+    while IFS= read -r r; do [ -n "$r" ] && memory_upsert "$r"; done < <(parse_day)
+  fi
+
+  if [ -f "$DAY" ] && grep -qE '^- [0-9]+ \| open \|' "$DAY"; then
+    cat "$DAY"
+  else
+    echo "Nothing needs you"
+  fi
+}
+
+cmd_approve() {
+  [ "$#" -ge 1 ] || usage
+  local n r status bad=0 recs=()
+  for n in "$@"; do
+    if ! valid_n "$n"; then echo "decisions: '$n' is not an item number" >&2; bad=1; continue; fi
+    r="$(record_for "$n")"
+    if [ -z "$r" ]; then echo "decisions: no item $n in $TODAY" >&2; bad=1; continue; fi
+    status="$(printf '%s' "$r" | cut -d"$SEP" -f3)"
+    if [ "$status" != open ]; then echo "decisions: item $n is $status, not open" >&2; bad=1; continue; fi
+    recs+=("$r")
+  done
+  [ "$bad" -eq 0 ] || exit 2
+  mkdir -p "$APPROVED"
+  local ts hin
+  ts="$(date -u +%FT%TZ)"
+  for r in "${recs[@]}"; do
+    n="$(printf '%s' "$r" | cut -d"$SEP" -f2)"
+    hin="$(printf '%s' "$r" | cut -d"$SEP" -f10)"
+    jq -nc --arg date "$TODAY" --argjson n "$n" --arg h "$(hash_of "$hin")" --arg ts "$ts" \
+      '{date: $date, n: $n, line_hash: $h, ts: $ts}' >> "$APPROVED/$TODAY.jsonl"
+    memory_upsert "$r" approved
+    echo "approved $n"
+  done
+}
+
+cmd_approved() {
+  if [ "$#" -ne 1 ] || ! valid_n "$1"; then usage; fi
+  local r h f="$APPROVED/$TODAY.jsonl"
+  [ -s "$f" ] || exit 1
+  r="$(record_for "$1")"
+  [ -n "$r" ] || exit 1
+  h="$(hash_of "$(printf '%s' "$r" | cut -d"$SEP" -f10)")"
+  jq -e --argjson n "$1" --arg h "$h" --arg d "$TODAY" \
+    'select(.n == $n and .line_hash == $h and .date == $d)' "$f" >/dev/null 2>&1 || exit 1
+  exit 0
+}
+
+cmd_mark() {
+  if [ "$#" -lt 2 ] || ! valid_n "$1"; then usage; fi
+  local n="$1" status="$2" result="${3:-}"
+  case "$status" in done|skipped|failed) ;; *)
+    echo "decisions: status must be done, skipped, or failed (got '$status')" >&2; exit 2 ;;
+  esac
+  if [ -z "$(record_for "$n")" ]; then echo "decisions: no item $n in $TODAY" >&2; exit 2; fi
+  # A result stays on one line and never adds a field.
+  result="$(printf '%s' "$result" | tr '\n\r' '  ' | sed 's/|/\//g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
+  local tmp
+  tmp="$(mktemp)"
+  awk -v n="$n" -v st="$status" -v res="$result" '
+    function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+    /^- [0-9]+ \|/ {
+      k = split(substr($0, 3), f, /[[:space:]]*\|[[:space:]]*/)
+      if (trim(f[1]) == n) {
+        out = "- " trim(f[1]) " | " st
+        for (i = 3; i <= k; i++) { f[i] = trim(f[i]); if (index(f[i], "result:") != 1) out = out " | " f[i] }
+        if (res != "") out = out " | result: " res
+        print out; next
+      }
+    }
+    { print }
+  ' "$DAY" > "$tmp" && mv "$tmp" "$DAY"
+  memory_upsert "$(record_for "$n")"
+  echo "marked $n $status"
+}
+
+[ "$#" -ge 1 ] || usage
+cmd="$1"; shift
+case "$cmd" in
+  assemble) cmd_assemble "$@" ;;
+  approve) cmd_approve "$@" ;;
+  approved) cmd_approved "$@" ;;
+  mark) cmd_mark "$@" ;;
+  *) usage ;;
+esac

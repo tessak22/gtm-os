@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Independent review: a fresh headless session that did not write the change reviews the diff.
+#
+# Usage: system/review [--base REF] [--paths GLOB...]
+#
+# Reviews everything in the repo that differs from merge-base(REF, HEAD): committed work,
+# uncommitted edits, and untracked files (untracked files only with --paths, so a busy working
+# tree does not flood the review). REF defaults to main, else HEAD.
+#
+# The prompt holds skills/review/SKILL.md and the expectations.md of every touched job
+# (jobs/<job>/...). The reviewer runs as: $HARNESS_BIN -p <prompt> --model <REVIEW_MODEL>
+# (HARNESS_BIN default claude, REVIEW_MODEL default opus), read-only tools, diff on stdin.
+#
+# Output: findings as a numbered list, "No findings.", or "No changes to review."
+# Exit: 0 no findings (or nothing to review); 1 findings; 3 the reviewer could not run or
+# returned something that is not a review; 64 bad usage.
+# Env: REVIEW_TIMEOUT seconds (default 900), REVIEW_MAX_BYTES diff cap (default 400000).
+# Record: each completed review appends {ts, base, head, findings_count} to
+# state/review-records.jsonl.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib/config.sh
+. "$HERE/lib/config.sh"
+gtm_load_conf || exit 64
+
+usage() { echo "usage: system/review [--base REF] [--paths GLOB...]" >&2; exit 64; }
+
+BASE=""
+PATHSPEC=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --base) [ "$#" -ge 2 ] || usage; BASE="$2"; shift 2 ;;
+    --paths)
+      shift
+      while [ "$#" -gt 0 ] && [ "${1#--}" = "$1" ]; do PATHSPEC+=("$1"); shift; done
+      ;;
+    -h|--help) usage ;;
+    *) usage ;;
+  esac
+done
+
+ROOT="$(gtm_root)"
+HARNESS="$(gtm_conf HARNESS_BIN claude)"
+MODEL="$(gtm_conf REVIEW_MODEL opus)"
+TIMEOUT="$(gtm_conf REVIEW_TIMEOUT 900)"
+MAX_BYTES="$(gtm_conf REVIEW_MAX_BYTES 400000)"
+RECORDS="$(gtm_state)/review-records.jsonl"
+
+git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "review: not a git repo: $ROOT" >&2; exit 64; }
+if [ -z "$BASE" ]; then
+  if git -C "$ROOT" rev-parse --verify --quiet "main^{commit}" >/dev/null; then BASE=main; else BASE=HEAD; fi
+fi
+git -C "$ROOT" rev-parse --verify --quiet "$BASE^{commit}" >/dev/null || { echo "review: unknown base ref: $BASE" >&2; exit 64; }
+command -v "$HARNESS" >/dev/null 2>&1 || { echo "review: $HARNESS not on PATH (set HARNESS_BIN in os.conf)" >&2; exit 3; }
+
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+mb="$(git -C "$ROOT" merge-base "$BASE" HEAD 2>/dev/null || git -C "$ROOT" rev-parse "$BASE")"
+head_sha="$(git -C "$ROOT" rev-parse HEAD)"
+{
+  git -C "$ROOT" diff --no-color --no-ext-diff "$mb" -- "${PATHSPEC[@]+"${PATHSPEC[@]}"}"
+  if [ "${#PATHSPEC[@]}" -gt 0 ]; then
+    git -C "$ROOT" ls-files --others --exclude-standard -z -- "${PATHSPEC[@]}" |
+      while IFS= read -r -d '' f; do
+        (cd "$ROOT" && git diff --no-color --no-index -- /dev/null "$f")
+      done
+  fi
+} > "$tmp/diff" 2>/dev/null
+
+if [ ! -s "$tmp/diff" ]; then
+  # An empty diff with commits ahead of the base means the review saw nothing it should have.
+  ahead="$(git -C "$ROOT" rev-list --count "$mb..HEAD" 2>/dev/null || echo 0)"
+  if [ "$ahead" -gt 0 ]; then
+    echo "review: empty diff, but HEAD has $ahead commit(s) ahead of $BASE; check --paths (untracked files are included only with --paths)" >&2
+    exit 3
+  fi
+  echo "No changes to review."
+  exit 0
+fi
+
+bytes="$(wc -c < "$tmp/diff" | tr -d ' ')"
+if [ "$bytes" -gt "$MAX_BYTES" ]; then
+  head -c "$MAX_BYTES" "$tmp/diff" > "$tmp/d2" && mv "$tmp/d2" "$tmp/diff"
+  printf '\n[diff truncated at %s of %s bytes; review what is shown and say it was truncated]\n' "$MAX_BYTES" "$bytes" >> "$tmp/diff"
+fi
+
+# Expectations of every touched job.
+expectations=""
+while IFS= read -r job; do
+  f="$ROOT/jobs/$job/expectations.md"
+  [ -n "$job" ] && [ -f "$f" ] || continue
+  expectations="$expectations
+
+### jobs/$job/expectations.md
+$(cat "$f")"
+done < <(sed -nE 's#^diff --git a/.* b/jobs/([^/]+)/.*#\1#p' "$tmp/diff" | sort -u)
+[ -n "$expectations" ] || expectations="
+(No job folders are touched.)"
+
+skill="$ROOT/skills/review/SKILL.md"
+[ -f "$skill" ] || { echo "review: missing $skill" >&2; exit 3; }
+
+PROMPT="Follow these review instructions exactly.
+
+$(cat "$skill")
+
+## Expectations of the touched jobs
+$expectations
+
+The unified diff to review is on stdin (base: $BASE, merge base: $mb)."
+
+# Portable timeout (macOS has no coreutils timeout by default).
+run_limited() { perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$TIMEOUT" "$@"; }
+
+rc=0
+(cd "$ROOT" && run_limited "$HARNESS" -p "$PROMPT" --model "$MODEL" --permission-mode dontAsk \
+  --allowedTools Read Glob Grep) < "$tmp/diff" > "$tmp/out" 2> "$tmp/err" || rc=$?
+if [ "$rc" -ne 0 ] || [ ! -s "$tmp/out" ]; then
+  echo "review: $HARNESS failed (exit $rc): $(tail -c 500 "$tmp/err" 2>/dev/null)" >&2
+  exit 3
+fi
+
+record() {
+  mkdir -p "$(dirname "$RECORDS")"
+  jq -nc --arg ts "$(date -u +%FT%TZ)" --arg base "$BASE" --arg head "$head_sha" --argjson n "$1" \
+    '{ts: $ts, base: $base, head: $head, findings_count: $n}' >> "$RECORDS" 2>/dev/null || true
+}
+
+item_re='^[[:space:]]*([0-9]+[.)]|[-*])[[:space:]]+'
+if grep -qiE '^[[:space:]]*no findings\.?[[:space:]]*$' "$tmp/out" && ! grep -qE "$item_re" "$tmp/out"; then
+  echo "No findings."
+  record 0
+  exit 0
+fi
+# Anything else (a sign-in prompt, an error page, unstructured prose) is not a review.
+if ! grep -qE "$item_re" "$tmp/out"; then
+  echo "review: $HARNESS returned no findings list (not signed in?): $(head -c 500 "$tmp/out")" >&2
+  exit 3
+fi
+awk -v re="$item_re" '
+  $0 ~ re { sub(re, ""); n++; printf "%d. %s\n", n, $0; next }
+  n > 0 && /^[[:space:]]+[^[:space:]]/ { sub(/^[[:space:]]+/, ""); printf "   %s\n", $0; next }
+' "$tmp/out" > "$tmp/list"
+cat "$tmp/list"
+record "$(grep -c '^[0-9]' "$tmp/list")"
+exit 1

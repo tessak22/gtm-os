@@ -1,0 +1,59 @@
+{
+  "title": "Blog index",
+  "description": "The competitor's blog index page (/blog, /articles, /news, /resources, /posts, /insights). Read the index only, never individual posts. Not the changelog: changelog is product updates, blog is content marketing. Highest-signal fields: primary_topics (which audiences they write for; a new topic cluster can mean a pivot or launch) and developer_focused (a flip is a strategic audience signal). If the page needs JavaScript to show its content and the fetch comes back thin, report it as a failure instead of guessing.",
+  "type": "object",
+  "properties": {
+    "recent_post_titles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Titles of the most recent 5-10 blog posts, most recent first. Primary field for detecting new content and topic shifts."
+    },
+    "recent_post_urls": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "URLs of the same posts in the same order as recent_post_titles. Null entries if URL is not extractable."
+    },
+    "recent_post_dates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Publication dates for the same posts in the same order. ISO date (YYYY-MM-DD) or displayed string. Null entries if dates are not visible."
+    },
+    "post_frequency": {
+      "type": "string",
+      "description": "Inferred publishing cadence based on visible dates. One of: daily, 2-3x per week, weekly, 2-3x per month, monthly, sporadic, unknown."
+    },
+    "primary_topics": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "3-6 inferred content themes synthesized across recent post titles. Not verbatim titles: synthesized themes (e.g. 'developer onboarding', 'enterprise security'). Highest signal: reveals which audiences the competitor is investing in."
+    },
+    "developer_focused": {
+      "type": "boolean",
+      "description": "True if the blog appears written primarily for a technical/developer audience. Highest signal: a flip from false to true (or back) is a major strategic audience signal."
+    },
+    "has_categories_or_tags": {
+      "type": "boolean",
+      "description": "True if the blog index shows visible category or tag filters the reader can interact with."
+    },
+    "visible_categories": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Category or tag labels visible on the index page. Empty array if none are shown."
+    }
+  },
+  "required": [
+    "recent_post_titles",
+    "primary_topics",
+    "developer_focused"
+  ]
+}

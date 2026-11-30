@@ -6,3 +6,5 @@ jobs/competitor-watch/*	tabstack
 docs/connectors.md	tabstack
 tests/leak-scan.bats	/Users/someone
 tests/leak-scan.bats	realco.io
+tests/fixtures/decisions/email.md	fake-domain.test
+tests/fixtures/decisions/api-key.md	sk-FAKEFAKEFAKE

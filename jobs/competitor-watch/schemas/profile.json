@@ -1,0 +1,99 @@
+{
+  "title": "Company profile (About page)",
+  "description": "The competitor's About page. No mission statement can mean a brand that sells on features rather than narrative. The one-sentence positioning is the most direct view of how they see themselves. New names in technical leadership can mean a strategy shift. Partnerships show go-to-market direction; awards show the credibility story they tell buyers. If the page needs JavaScript to show its content and the fetch comes back thin, report it as a failure instead of guessing.",
+  "type": "object",
+  "properties": {
+    "mission_statement": {
+      "type": "string",
+      "description": "Their stated mission or why they exist. Null if not present, which is itself a positioning signal."
+    },
+    "positioning": {
+      "type": "string",
+      "description": "How they describe themselves in one sentence on the about or home page."
+    },
+    "key_leadership": {
+      "type": "array",
+      "description": "Visible leadership team members",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "Full title as listed on the page"
+          }
+        }
+      }
+    },
+    "recent_partnerships": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Recent partner or integration announcements. Signals ecosystem direction."
+    },
+    "recent_awards_or_recognition": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Awards, analyst placements, or press mentions. Signals buyer credibility narrative."
+    },
+    "target_company_size": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Explicit sizing language such as 'built for teams of X' or 'for enterprise'. Null if not stated on the page."
+    },
+    "target_industries": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Industries or verticals explicitly called out on the About page. Empty array if none mentioned."
+    },
+    "customer_logos": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Names of customers whose logos or names appear on the About page as social proof. Empty array if none."
+    },
+    "use_cases_stated": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Explicit use case claims on the About page (e.g. 'for scheduling appointments'). 3-6 items. Empty array if none."
+    },
+    "founded_year": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Year the company was founded if stated on the About page. Null if not present."
+    },
+    "team_size_stated": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Stated headcount or team size string (e.g. 'a team of 12'). Null if not stated."
+    },
+    "offices_or_locations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Physical office locations mentioned on the About page. Empty array if not mentioned."
+    }
+  },
+  "required": [
+    "mission_statement",
+    "positioning",
+    "key_leadership"
+  ]
+}

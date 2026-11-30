@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Run a job's worked examples and check the decisions it would make.
+#
+# Usage: system/eval <job>
+#
+# For each jobs/<job>/evals/case-*.md, sends the job's SKILL.md (plus the shared job-conventions
+# skill when present) and the case's facts to the harness (`HARNESS_BIN -p --model <model>`),
+# extracts the Decision lines from the reply, and compares their skill and recommend fields
+# with jobs/<job>/evals/expected.md.
+#
+# expected.md: one line per case, order of pairs does not matter, "none" means a silent run:
+#   case-1: rival-intel yes rival-intel no
+#   case-2: none
+#
+# Prints "PASS <case>" or "FAIL <case>: ..." per case. Exit 0 all pass, 1 any fail, 2 usage or setup error.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null  # lib/config.sh
+. "$HERE/lib/config.sh"
+gtm_load_conf || exit 2
+
+usage() { echo "usage: system/eval <job>" >&2; exit 2; }
+
+job="${1:-}"
+[ -n "$job" ] || usage
+if ! [[ "$job" =~ ^[a-z0-9-]+$ ]]; then
+  echo "eval: job name '$job' must use lowercase letters, numbers, and hyphens only" >&2
+  exit 2
+fi
+
+root="$(gtm_root)"
+dir="$root/jobs/$job"
+expected="$dir/evals/expected.md"
+[ -f "$dir/SKILL.md" ] || { echo "eval: jobs/$job/SKILL.md not found" >&2; exit 2; }
+[ -f "$expected" ] || { echo "eval: jobs/$job/evals/expected.md not found" >&2; exit 2; }
+if ! compgen -G "$dir/evals/case-*.md" >/dev/null; then
+  echo "eval: no jobs/$job/evals/case-*.md files" >&2
+  exit 2
+fi
+
+read -r -a harness <<< "$(gtm_conf HARNESS_BIN claude)"
+model="$(gtm_model "$job")"
+conventions="$root/skills/job-conventions/SKILL.md"
+
+# "<skill> <yes|no>" pairs, one per line, sorted. Input: expected.md tokens after the colon.
+pairs_from_expected() {
+  # shellcheck disable=SC2086  # word splitting into tokens is the point
+  set -- $1
+  if [ "$#" -eq 1 ] && [ "$1" = none ]; then return 0; fi
+  if [ $(($# % 2)) -ne 0 ]; then echo "malformed expected line: $*"; return 0; fi
+  while [ "$#" -ge 2 ]; do
+    printf '%s %s\n' "$1" "$2"
+    shift 2
+  done | sort
+}
+
+# Same shape, from the harness reply's Decision lines.
+pairs_from_output() {
+  grep -E '^- D[0-9]+ \|' | awk -F'|' '
+    function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    { skill = trim($3); rec = trim($5); sub(/^recommend:[ \t]*/, "", rec); print skill, rec }' | sort
+}
+
+build_prompt() { # build_prompt <case-name> <case-file>
+  cat <<EOF
+You are running an offline evaluation of the "$job" job. Do not call any tools. Treat the case
+facts below as the complete results of every step the skill describes (context, prior report,
+memory checks, searches, fetches). Apply the skill to those facts exactly, including its filters,
+dedupe, and silent threshold.
+
+Print only one of these and nothing else:
+- the Decisions block lines, each in this exact format:
+  - D<n> | <product> | $job | <question>? | recommend: yes|no | evidence: <url> | artifact: <url-or-path>
+- or, when the skill's silent rule applies, the single silent line.
+
+Case: $1
+
+EOF
+  if [ -f "$conventions" ]; then
+    echo "===== skill: job-conventions ====="
+    cat "$conventions"
+    echo
+  fi
+  echo "===== skill: $job ====="
+  cat "$dir/SKILL.md"
+  echo
+  echo "===== case facts: $1 ====="
+  cat "$2"
+}
+
+fails=0
+for case_file in "$dir"/evals/case-*.md; do
+  name="$(basename "$case_file" .md)"
+  line="$(grep -E "^$name:" "$expected" | head -1)"
+  if [ -z "$line" ]; then
+    echo "FAIL $name: no '$name:' line in expected.md"
+    fails=$((fails + 1)); continue
+  fi
+  want="$(pairs_from_expected "${line#*:}")"
+
+  if ! reply="$("${harness[@]}" -p --model "$model" "$(build_prompt "$name" "$case_file")" 2>&1)"; then
+    echo "FAIL $name: harness exited non-zero: $(printf '%s' "$reply" | head -3 | tr '\n' ' ')"
+    fails=$((fails + 1)); continue
+  fi
+  got="$(printf '%s\n' "$reply" | pairs_from_output)"
+
+  if [ "$want" = "$got" ]; then
+    echo "PASS $name"
+  else
+    echo "FAIL $name: expected [$(printf '%s' "${want:-none}" | tr '\n' ',')] got [$(printf '%s' "${got:-none}" | tr '\n' ',')]"
+    fails=$((fails + 1))
+  fi
+done
+
+[ "$fails" -eq 0 ] || exit 1
+exit 0
