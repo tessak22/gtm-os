@@ -1,6 +1,6 @@
 ---
 name: competitor-teardown
-description: "Hands-on teardown of one competitor: walk what is public without signing up or paying (site, pricing, docs, quickstart, playground, changelog), time the path to first value, and score nine categories with sourced facts: company profile, digital presence, social presence, review-site metrics, pricing including cost at scale, growth signals, community health, product stack, and recent updates. Ends with where they are ahead and where you are ahead, tied to your positioning. Saves the teardown through the store. Use for 'tear down <competitor>', 'competitor teardown', 'how does <competitor> compare', or monthly on the next competitor in rotation."
+description: "Hands-on teardown of one competitor: walk what is public without signing up or paying (site, pricing, docs, quickstart, playground, changelog), time each developer journey stage from Discovery to First Value, and score nine categories with sourced facts: company profile, digital presence, social presence, review-site metrics, pricing including cost at scale, growth signals, community health, product stack, and recent updates. Ends with where they are ahead and where you are ahead, tied to your positioning. Saves the teardown through the store. Use for 'tear down <competitor>', 'competitor teardown', 'how does <competitor> compare', or monthly on the next competitor in rotation."
 ---
 
 # Competitor teardown

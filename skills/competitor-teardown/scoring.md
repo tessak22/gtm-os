@@ -5,7 +5,7 @@ Step 3 of a teardown. Each category: the facts with source URLs and the date rea
 | # | Category | What to collect |
 |---|---|---|
 | 1 | Company profile | Founded, HQ, headcount range, funding rounds and investors (press releases, their About page, public databases), leadership |
-| 2 | Digital presence | Site structure, positioning line, category claim, docs quality from the walk, time to first value from Step 2 |
+| 2 | Digital presence | Site structure, positioning line, category claim, docs quality from the walk, the time for each journey stage walked in Step 2 (Discovery to First Value, and where sign-up stopped it) |
 | 3 | Social presence | Main channels (X, LinkedIn, YouTube, Discord): follower counts and posting cadence over the last 30 days, with the date read |
 | 4 | Review-site metrics | G2, Capterra, Trustpilot, Product Hunt: rating, review count, top praise and complaint themes, with URLs; "no listing" when absent |
 | 5 | Pricing | Plans, free tier, billing unit, overage; cost at scale for your audience's typical workload, showing the arithmetic; enterprise terms |

@@ -16,6 +16,9 @@ Keep it under about 12,000 characters. Reference screenshots by what they show; 
 
 Overall: <sum>/45 | Hands-on: <what was used, where sign-up stopped it> | Time to first value: <n> s or "blocked at <step>"
 
+| Journey stage | Time | Where it stopped or what helped |
+Seven rows, Discovery to Advocacy, with "not walked" where public pages end.
+
 | # | Category | Score | Key facts |
 
 ## 1. Company profile
