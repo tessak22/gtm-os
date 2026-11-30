@@ -20,7 +20,7 @@ One section per problem, added at the bottom of this file, in this format (the f
 - What happened: <the exact command or action, and the exact output or screen text, redacted>
 - Expected: <what should have happened>
 - Workaround: <what was done instead, or none>
-- Insider knowledge: <yes, when the fix needed something a new developer would not know, or no>
+- Insider knowledge: <yes or no, with one line on what was needed>
 - Environment: <product, SDK, or CLI version, and OS>
 - Status: open
 ```

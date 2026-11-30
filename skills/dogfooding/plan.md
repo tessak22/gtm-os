@@ -24,4 +24,4 @@ Roles only, no names, when the plan is saved to Quiver or shared.
 
 ## At the end of the period
 
-Read the open sections added during the period (`system/dx-notes open`) and write a short read-out through the store: problems by stage, by severity, and by how many people hit each, with insider-knowledge findings first. Raise at most three decisions, in the exact format from `skills/job-conventions/SKILL.md`, each a task to fix one problem, blocks first. The feedback loop drafts the issues on its next run.
+Read the open sections added during the period (`system/dx-notes open`) and write a short read-out through the store: problems by stage and by severity, with insider-knowledge findings first. Raise at most three decisions, in the exact format from `skills/job-conventions/SKILL.md`, each a task to fix one problem, blocks first. The feedback loop drafts the issues on its next run.

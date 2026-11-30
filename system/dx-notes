@@ -56,5 +56,5 @@ rows() {
 
 case "$cmd" in
   open) rows ;;
-  stages) rows | cut -f2 | grep -v '^unknown$' | awk '!seen[$0]++' ;;
+  stages) rows | cut -f2 | awk '$0 != "unknown" && !seen[$0]++' ;;
 esac
