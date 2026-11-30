@@ -48,7 +48,7 @@ Save through the store per `job-conventions` (title `Event Brief YYYY-MM-DD`). S
 
 ## Decisions
 
-One line per P1 call ("Submit a CFP to <event> by <date>?", "Ask for the <event> sponsor prospectus before <date>?", "Plan to attend <event> (<month>)?"), plus at most 2 P2 calls for primary-audience events 3 to 9 months out that have no call yet. Evidence = the event or CFP page. Why: decisions months ahead are what make speaking and sponsoring possible; more than a few a week stops being read.
+One line per P1 call ("Submit a CFP to <event> by <date>?", "Ask for the <event> sponsor prospectus before <date>?", "Plan to attend <event> (<month>)?"), plus at most 2 P2 calls for primary-audience events 3 to 9 months out that have no call yet, one per event (its earliest open deadline). Evidence = the event or CFP page. Why: decisions months ahead are what make speaking and sponsoring possible; more than a few a week stops being read.
 
 The job never registers, submits, buys, or contacts anyone. Why: drafts, not actions; registering and buying spend the person's money and time.
 
