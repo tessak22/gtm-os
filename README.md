@@ -171,3 +171,5 @@ I'm Tessa Kriesel. I spent ten years as an engineer and the last ten in DevRel a
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Icon: [bullseye-arrow](https://pictogrammers.com/library/mdi/icon/bullseye-arrow/) from Material Design Icons by Pictogrammers, Apache 2.0.
