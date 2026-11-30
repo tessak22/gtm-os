@@ -63,6 +63,29 @@ source_job() {
   done
 }
 
+@test "event-brief plans a 12-month horizon by default, with a rotating far window" {
+  export CHECK='PRE'
+  run source_job event-brief
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Planning horizon: 12 months, through "* ]]
+  [[ "$output" == *"Near window (searched every week): "* ]]
+  [[ "$output" == *"Far window this week: "* ]]
+  [[ "$output" == *"Full sweep: "* ]]
+}
+
+@test "event-brief horizon follows EVENT_HORIZON_MONTHS and falls back to 12 on a bad value" {
+  export CHECK='PRE'
+  EVENT_HORIZON_MONTHS=3 run source_job event-brief
+  [[ "$output" == *"Planning horizon: 3 months"* ]]
+  [[ "$output" != *"Far window this week"* ]]
+  EVENT_HORIZON_MONTHS=18 run source_job event-brief
+  [[ "$output" == *"Planning horizon: 18 months"* ]]
+  EVENT_HORIZON_MONTHS=40 run source_job event-brief
+  [[ "$output" == *"Planning horizon: 12 months"* ]]
+  EVENT_HORIZON_MONTHS=soon run source_job event-brief
+  [[ "$output" == *"Planning horizon: 12 months"* ]]
+}
+
 # ri_pre [extra env...]: rival-intel's PRE in files mode with competitor-watch enabled and short timings.
 ri_pre() {
   env ENABLED_JOBS="competitor-watch rival-intel" GTM_STATE_ROOT="$GTM_STATE_ROOT" \

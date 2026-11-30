@@ -1,8 +1,9 @@
 # event-brief eval case 1: quiet week, same events and deadlines as the prior brief
 
 Run facts:
-- Product: acme-api. Store mode: files. Local run date: 2026-03-16. This month: March. Next month: April.
-- Events window ends 2026-04-15; CFP window ends 2026-06-14.
+- Product: acme-api. Store mode: files. Local run date: 2026-03-16. This month: March 2026.
+- Planning horizon: 12 months. Near window (searched every week): March 2026 to three months on. Far window this week: the slice six to nine months out.
+- Full sweep: no.
 
 ## Context (from system/store context acme-api)
 
