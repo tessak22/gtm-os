@@ -37,7 +37,7 @@ Three to five tasks in journey order. Pick the stages the question covers; a Fir
 | Expansion | "Find out how you would run this in production and what changes cost." | Finds limits, plans, and the changelog |
 | Advocacy | "Find where you would ask a question or share this with a teammate." | Finds the community or support path |
 
-Each task gets a time limit (start from the stage's benchmark in `skills/job-conventions/journey.md`, doubled).
+Each task gets a time limit: the stage's time benchmark in `skills/job-conventions/journey.md` (or the product's `## Developer journey` override), doubled. Where the benchmark is a click count rather than a time, use 5 minutes.
 
 ## 5. The session script
 

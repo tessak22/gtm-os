@@ -22,7 +22,7 @@ By sessions affected, then severity, then stage order (an early blocker hides ev
 
 ## 5. Hand findings to the feedback loop
 
-Write one file per finding to `knowledge/inbox/` (files mode) or one research entry titled `Feedback: <problem>` (Quiver mode), so `feedback-loop` captures and routes it:
+Write one file per finding to `knowledge/inbox/` (files mode) or one research entry titled `Evaluation finding: <problem>` with `product_signal` true (Quiver mode), so `feedback-loop` captures and routes it. Never start the title with `Feedback:`: feedback-loop treats those as records it already captured.
 
 ```
 Feedback from a developer evaluation, <YYYY-MM-DD>
