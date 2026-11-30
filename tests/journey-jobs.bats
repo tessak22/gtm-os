@@ -112,10 +112,12 @@ long() { printf '%s ' $(seq 1 80) "$1"; }
 @test "journey-audit scopes web fetch to the product's hosts" {
   export CHECK='printf "%s\n" "${ALLOWED_TOOLS[@]}"'
   mkdir -p "$GTM_ROOT/profile/acme-api"
-  printf '# Sources\n- https://docs.acme.dev/start\n- https://www.example.com/x\n' > "$GTM_ROOT/profile/acme-api/sources.md"
+  printf '# Sources\n\n## Your own channels\n- https://docs.acme.dev/start\n- https://www.example.com/x\n\n## Communities to watch\n- https://forum.othersite.dev/c/backend\n' > "$GTM_ROOT/profile/acme-api/sources.md"
   JOURNEY_DOMAINS="acme.dev bad_host" run source_job journey-audit
   [[ "$output" == *"WebFetch(domain:acme.dev)"* ]]
   [[ "$output" == *"WebFetch(domain:docs.acme.dev)"* ]]
+  # Communities are other people's sites: system/fetch, not web fetch.
+  [[ "$output" != *"othersite.dev"* ]]
   [[ "$output" != *"example.com"* ]]
   [[ "$output" != *"bad_host"* ]]
   [[ "$output" == *"Write(state/journey-audit/acme-api/walk.tsv)"* ]]
