@@ -69,10 +69,13 @@ gtm_load_conf || exit 2
 # shellcheck source-path=SCRIPTDIR source=lib/untrusted.sh
 . "$HERE/lib/untrusted.sh"
 
-ROOT="$(gtm_root)"
+# The physical path, symlinks resolved: Claude Code checks file rules against the real path, so a
+# folder reached through a symlink (/tmp is /private/tmp on macOS) would match none of them.
+ROOT="$(cd "$(gtm_root)" && pwd -P)" || exit 2
 cd "$ROOT" || exit 2
+export GTM_ROOT="$ROOT"
 STATE="$(gtm_state)"
-export GTM_ROOT="$ROOT" GTM_STATE_ROOT="$STATE"
+export GTM_STATE_ROOT="$STATE"
 export LANG="${LANG:-en_US.UTF-8}"
 
 if [ -s "$STATE/runner-path" ]; then

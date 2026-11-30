@@ -10,11 +10,13 @@
 #   FAKE_CLAUDE_COST     total_cost_usd in the result event (default 0.0123)
 #   FAKE_CLAUDE_SUBTYPE  result subtype (default success, or error_during_execution with a non-zero exit)
 #   FAKE_CLAUDE_STDERR   text printed to stderr
+#   FAKE_CLAUDE_PWD      file to write the working folder to
 #   FAKE_CLAUDE_FAIL_ONCE  marker file: the first call (no marker yet) creates it, prints an overload error, exits 1
 if [ "${1:-}" = "--version" ]; then echo "9.9.9 (Fake Claude)"; exit 0; fi
 if [ -n "${FAKE_CLAUDE_ARGV:-}" ]; then
   { for a in "$@"; do printf '%s\n' "$a"; done; echo "--"; } >> "$FAKE_CLAUDE_ARGV"
 fi
+[ -n "${FAKE_CLAUDE_PWD:-}" ] && pwd > "$FAKE_CLAUDE_PWD"
 [ -n "${FAKE_CLAUDE_SLEEP:-}" ] && sleep "$FAKE_CLAUDE_SLEEP"
 [ -n "${FAKE_CLAUDE_STDERR:-}" ] && printf '%s\n' "$FAKE_CLAUDE_STDERR" >&2
 if [ -n "${FAKE_CLAUDE_FAIL_ONCE:-}" ] && [ ! -e "$FAKE_CLAUDE_FAIL_ONCE" ]; then

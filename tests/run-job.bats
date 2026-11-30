@@ -180,6 +180,16 @@ inbox_count() { # inbox_count <glob suffix>
   run ! grep -q '^Write(' "$FAKE_CLAUDE_ARGV"
 }
 
+@test "a folder reached through a symlink runs the session from its real path" {
+  make_job fake-job
+  ln -s "$GTM_ROOT" "$BATS_TEST_TMPDIR/linked"
+  export FAKE_CLAUDE_PWD="$BATS_TEST_TMPDIR/pwd"
+  real="$(cd "$GTM_ROOT" && pwd -P)"
+  GTM_ROOT="$BATS_TEST_TMPDIR/linked" run "$BATS_TEST_TMPDIR/linked/system/run-job" fake-job
+  [ "$status" -eq 0 ]
+  [ "$(cat "$FAKE_CLAUDE_PWD")" = "$real" ]
+}
+
 @test "quiver tools added only in quiver mode" {
   set_conf PRODUCTS "acme acme-cloud"
   fill_profile acme
