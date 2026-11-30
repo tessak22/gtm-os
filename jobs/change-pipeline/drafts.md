@@ -36,4 +36,8 @@ One or two per user-facing group, most important first:
 - D2 | <product> | change-pipeline | Publish the drafted changelog entry for "<change>"? | recommend: yes | evidence: <pull request or release url> | artifact: <saved report path or URL>
 ```
 
-Plus one for any repo gh could not read two runs running: "Check that gh can read <repo> (gh auth status), then rerun change-pipeline?"
+Plus one for each repo with an `error` line in the facts, with the repo page as evidence:
+
+```
+- D3 | <product> | change-pipeline | Check that gh can read <repo> (run gh auth status), then rerun change-pipeline? | recommend: yes | evidence: https://github.com/<repo> | artifact: <saved report path or URL>
+```

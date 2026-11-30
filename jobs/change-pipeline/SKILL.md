@@ -26,7 +26,7 @@ Load `job-conventions` first and run its Step 0. The audience, voice, and words 
 
 ## Silent rule
 
-No user-facing change among the new changes: mark them all seen, save no report, and print only `change-pipeline <product>: nothing new (threshold 1).`
+No user-facing change among the new changes and no `error` line in the facts: mark them all seen, save no report, and print only `change-pipeline <product>: nothing new (threshold 1).` An `error` line is never silent: save a short report whose Coverage names the repo and the error, and raise the gh decision in [drafts.md](drafts.md). Why: a repo gh cannot read looks like a quiet day otherwise.
 
 ## Which note to open for which task
 
