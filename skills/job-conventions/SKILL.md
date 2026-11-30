@@ -1,6 +1,6 @@
 ---
 name: job-conventions
-description: "Shared rules for every scheduled job (rival-intel, community-signals, event-brief, prospect-scan, sponsorships, social-pipeline, content-recycle, weekly-report, leadership-report, kb-health, os-health, and any job you add): product routing from os.conf, reading context through the store first, where to save reports, research, and tasks in files mode or hosted Quiver mode, deduping with memory, allowed tools, voice, the silent rule, and the Decisions block every run ends with. Load before any job skill."
+description: "Shared rules for every scheduled job (rival-intel, community-signals, journey-audit, weekly-report, the rest in jobs/, and any job you add): product routing from os.conf, reading context through the store first, where to save reports, research, and tasks in files mode or hosted Quiver mode, deduping with memory, allowed tools, voice, the silent rule, the seven developer journey stages, and the Decisions block every run ends with. Load before any job skill."
 ---
 
 # Job conventions
@@ -58,3 +58,4 @@ End the report with this section and print the same block as the last thing in t
 | Writing the report: voice, reply drafts, naming people | [voice-and-privacy.md](voice-and-privacy.md) |
 | Writing the Decisions lines: numbering, phrasing, the evidence and artifact fields | [decisions.md](decisions.md) |
 | What the runner checks after the run | [after-the-run.md](after-the-run.md) |
+| The seven developer journey stages, their benchmarks, and time to value | [journey.md](journey.md) |
