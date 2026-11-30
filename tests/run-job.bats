@@ -161,12 +161,23 @@ inbox_count() { # inbox_count <glob suffix>
   grep -qx -- '--permission-mode' "$FAKE_CLAUDE_ARGV"
   grep -qx 'dontAsk' "$FAKE_CLAUDE_ARGV"
   grep -qx 'Read(outputs/\*\*)' "$FAKE_CLAUDE_ARGV"
-  grep -qx 'Write(knowledge/inbox/\*\*)' "$FAKE_CLAUDE_ARGV"
+  grep -qx 'Edit(knowledge/inbox/\*\*)' "$FAKE_CLAUDE_ARGV"
+  run ! grep -q '^Write(' "$FAKE_CLAUDE_ARGV"
   grep -qx 'Bash(system/store \*)' "$FAKE_CLAUDE_ARGV"
   grep -qx 'Bash(date \*)' "$FAKE_CLAUDE_ARGV"
   run ! grep -q '^mcp__quiver' "$FAKE_CLAUDE_ARGV"
   # Notes and memory files are read only where the job itself allows it.
   run ! grep -qxE 'Read\((knowledge|memory)/\*\*\)' "$FAKE_CLAUDE_ARGV"
+}
+
+@test "a job's Write(path) rule reaches the session as one Edit(path) rule" {
+  set_conf PRODUCTS "acme"
+  fill_profile acme
+  make_job fake-job "daily 09:00" 'ALLOWED_TOOLS+=("Write(state/fake-job/**)" "Edit(state/fake-job/**)")'
+  run system/run-job fake-job
+  [ "$status" -eq 0 ]
+  [ "$(grep -cx 'Edit(state/fake-job/\*\*)' "$FAKE_CLAUDE_ARGV")" -eq 1 ]
+  run ! grep -q '^Write(' "$FAKE_CLAUDE_ARGV"
 }
 
 @test "quiver tools added only in quiver mode" {
@@ -182,12 +193,12 @@ inbox_count() { # inbox_count <glob suffix>
   second="$(awk 'seen { print } /^--$/ { seen = 1 }' "$FAKE_CLAUDE_ARGV")"
   # acme: files mode, no Quiver tools.
   [[ "$first" != *"mcp__quiver"* ]]
-  [[ "$first" == *"Write(outputs/**)"* ]]
+  [[ "$first" == *"Edit(outputs/**)"* ]]
   # acme-cloud: hosted Quiver, its own server's tools, no local output paths.
   [[ "$second" == *"mcp__quiver-acme-cloud__get_context"* ]]
   [[ "$second" == *"mcp__quiver-acme-cloud__save_artifact"* ]]
   [[ "$second" != *"apply_context_update"* ]]
-  [[ "$second" != *"Write(outputs/**)"* ]]
+  [[ "$second" != *"Edit(outputs/**)"* ]]
   [[ "$second" == *"Bash(system/memory *)"* ]]
 }
 

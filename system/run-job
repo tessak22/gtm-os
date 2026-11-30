@@ -25,7 +25,7 @@
 # failure decision that names the fix.
 #
 # Store tools added to ALLOWED_TOOLS by the product's store mode:
-#   files:  Read/Write/Edit(outputs/**), Read(profile/**), Write(knowledge/inbox/**),
+#   files:  Read/Edit(outputs/**), Read(profile/**), Edit(knowledge/inbox/**),
 #           Bash(system/memory *), Bash(system/store *). Reads of knowledge/ and memory/ come only
 #           from the job's own ALLOWED_TOOLS.
 #   quiver: mcp__quiver-<product>__<tool> for each tool in system/store.d/quiver-tools.txt, and
@@ -525,8 +525,8 @@ if [ "$NO_SESSION" != 1 ]; then
   else
     # Reading knowledge/ and memory/ is not added here: each job's ALLOWED_TOOLS names the parts it
     # reads, so a job that fetches outside pages does not also read every note.
-    ALLOWED_TOOLS+=("Read(outputs/**)" "Write(outputs/**)" "Edit(outputs/**)" "Read(profile/**)"
-      "Write(knowledge/inbox/**)" "Bash(system/memory *)" "Bash(system/store *)")
+    ALLOWED_TOOLS+=("Read(outputs/**)" "Edit(outputs/**)" "Read(profile/**)"
+      "Edit(knowledge/inbox/**)" "Bash(system/memory *)" "Bash(system/store *)")
   fi
 
   # Standing brief for unattended runs (system/lib/job-brief.md), then the job's own task.
@@ -569,7 +569,26 @@ fi
 # Files no session may read, whatever its allowlist: Claude Code lets a session read anything in the
 # working folder, so local secrets, memory, traces, and hook state are denied outright.
 DENIED_TOOLS=("Read(./.env*)" "Read(./**/.env*)" "Read(./state/memory.db*)" "Read(./state/runs/**/*.trace.jsonl)"
-  "Read(./state/hooks/**)" "Read(./state/locks/**)" "Edit(./.claude/**)" "Write(./.claude/**)")
+  "Read(./state/hooks/**)" "Read(./state/locks/**)" "Edit(./.claude/**)")
+
+# Claude Code matches file-writing permissions on Edit(path) rules only, and Edit rules cover every
+# tool that writes files, Write included. A Write(path) rule is ignored, so a job that names one could
+# not save its work. Each Write(path) a job lists becomes Edit(path) here, once.
+file_rules() {
+  local t seen=" "
+  for t in "$@"; do
+    case "$t" in Write\(*\)) t="Edit(${t#Write(}" ;; esac
+    case "$seen" in *" $t "*) continue ;; esac
+    seen="$seen$t "
+    printf '%s\n' "$t"
+  done
+}
+if [ "${#ALLOWED_TOOLS[@]}" -gt 0 ]; then
+  _rules=()
+  while IFS= read -r _t; do _rules+=("$_t"); done < <(file_rules "${ALLOWED_TOOLS[@]}")
+  ALLOWED_TOOLS=("${_rules[@]}")
+  unset _rules _t
+fi
 
 # run_session: one harness run. Sets rc, TRACE, OUT, ERRF, and the parsed metrics.
 run_session() {
