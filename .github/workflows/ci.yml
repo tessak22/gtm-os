@@ -24,4 +24,4 @@ jobs:
           LEAK_DENYLIST: ${{ secrets.LEAK_DENYLIST }}
         run: system/checks/leak-scan
       - name: no em dashes
-        run: "! git grep -n $'\\u2014' -- . ':!system/checks/rules/em-dash.sh' ':!tests/fixtures/**'"
+        run: "! git grep -n $'\\xe2\\x80\\x94' -- . ':!system/checks/rules/em-dash.sh' ':!tests/fixtures/**'"
