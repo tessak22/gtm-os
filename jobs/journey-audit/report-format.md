@@ -25,6 +25,7 @@ One row per stage, all seven, in journey order.
 
 ## Friction log
 | # | Stage | What happened | Severity | URL |
+A friction point that matches an open DX note says "matches DX note <date>: <title>".
 
 ## Claims checked
 Each speed or ease claim from the context, with the measured number from the same start and stop.

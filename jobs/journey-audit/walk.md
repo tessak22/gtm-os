@@ -9,6 +9,7 @@ Part of the `journey-audit` job.
   - one of its pages is `changed` or `error` in the page checks in the facts (an `error` page may render in JavaScript or be down; walk it to find out);
   - it scored under 4 last time;
   - it has no earlier score;
+  - the facts list it among the stages with open DX notes (the team hit friction there; read the notes in `knowledge/dx-notes.md` before you walk it);
   - a product repo in the facts has a release newer than the stage's last walk date: then walk Onboarding Setup, First Value, and Adoption.
 - If no stage qualifies, follow the silent rule in `SKILL.md`.
 

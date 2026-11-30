@@ -61,7 +61,7 @@ Your only writes are $JA_REL/walk.tsv (the format is in the skill) and saving th
   # Reads stay inside what the skill uses: skills, this job, the profile, prior reports, and this product's
   # audit state. Public JSON and pages off the product's own hosts go through system/fetch (GET only).
   ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/journey-audit/**)" "Read(profile/**)" "Read(outputs/reports/**)"
-    "Read($JA_REL/**)" "Write($JA_REL/walk.tsv)" "Edit($JA_REL/walk.tsv)" "Glob(./**)"
+    "Read(knowledge/dx-notes.md)" "Read($JA_REL/**)" "Write($JA_REL/walk.tsv)" "Edit($JA_REL/walk.tsv)" "Glob(./**)"
     "Grep(skills/**)" "Grep(jobs/journey-audit/**)" "Grep(profile/**)" "Grep(outputs/reports/**)"
     "Bash(date *)" "Bash(system/store *)" "Bash(system/fetch *)" "Bash(gh release list *)" "Bash(gh repo view *)"
     "WebSearch")
@@ -106,6 +106,13 @@ Your only writes are $JA_REL/walk.tsv (the format is in the skill) and saving th
       checks="$("$JA_PAGES" check "$JA_DIR")"
       echo "Pages recorded last time, re-checked now (status, stage, url):"
       printf '%s\n' "${checks:-  (none recorded)}" | gtm_data_block "journey page checks"
+    fi
+
+    rel="$(system/dx-notes stages 2>/dev/null | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
+    if [ -n "$rel" ]; then
+      echo "Stages with open DX notes from the team (knowledge/dx-notes.md): $rel"
+    else
+      echo "DX notes: none open."
     fi
 
     repos="$(_ja_var PRODUCT_REPOS)"

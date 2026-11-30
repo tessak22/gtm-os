@@ -4,7 +4,7 @@ Walks your product the way a brand-new developer would, through the seven stages
 
 - **Schedule:** `weekly 2 09:05` (Tuesdays). Off by default; add `journey-audit` to `ENABLED_JOBS` in `os.conf`.
 - **Run by hand:** `system/run-job journey-audit [product]`. Force a full walk: `JOURNEY_FULL=1 FORCE=1 system/run-job journey-audit`.
-- **Full or changed pages only:** the first run, and the first run of each month, walk every stage. Other weeks re-check the pages it read last time and walk only stages with a changed page, a score under 4, or a new release.
+- **Full or changed pages only:** the first run, and the first run of each month, walk every stage. Other weeks re-check the pages it read last time and walk only stages with a changed page, a score under 4, a new release, or an open DX note from your team (`knowledge/dx-notes.md`, written with the `dogfooding` skill).
 - **Reads:** your product context (audience, start page, what First Value means for your users), public pages, and public repos.
 - **Writes:** one report through the store, plus its own page and score history in `state/journey-audit/<product>/`.
 - **Silent:** a quiet week with nothing changed prints one line and saves nothing.

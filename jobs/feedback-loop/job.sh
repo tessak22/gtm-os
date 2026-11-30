@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2034  # SCHEDULE, PROMPT, ALLOWED_TOOLS are read by system/run-job
 # feedback-loop: the whole product feedback loop in one daily job.
-#   capture  new feedback from the knowledge inbox, public feedback repos, and optional meeting-note
-#            connectors, saved as one record per voice and problem
+#   capture  new feedback from the knowledge inbox, the team's DX notes (knowledge/dx-notes.md), public
+#            feedback repos, and optional meeting-note connectors, saved as one record per voice and problem
 #   route    a drafted issue for each record worth filing, raised as a decision (never filed by the job)
 #   close    routed records whose work shipped get a drafted "you asked, we built" reply (never posted)
 #   trends   on Mondays, themes by volume, rising themes, and open work, as a weekly section
@@ -47,9 +47,9 @@ Never file, comment on, or close an issue, never post a reply, never contact any
 Finish by printing the Decisions block (exact pipe format) as the last thing, or the one-line silent output."
 
 # Reads stay inside what the skill uses: skills, this job, the profile, the knowledge inbox (raw feedback),
-# feedback records, and prior reports. GitHub reads are read-only issue and PR views.
+# the team's DX notes, feedback records, and prior reports. GitHub reads are read-only issue and PR views.
 ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/feedback-loop/**)" "Read(profile/**)"
-  "Read(knowledge/inbox/**)" "Read(outputs/feedback/**)" "Read(outputs/reports/**)" "Glob(./**)"
+  "Read(knowledge/inbox/**)" "Read(knowledge/dx-notes.md)" "Read(outputs/feedback/**)" "Read(outputs/reports/**)" "Glob(./**)"
   "Grep(skills/**)" "Grep(jobs/feedback-loop/**)" "Grep(profile/**)" "Grep(knowledge/inbox/**)"
   "Grep(outputs/feedback/**)" "Grep(outputs/reports/**)"
   "Bash(date *)" "Bash(system/store *)" "Bash(system/memory seen *)" "Bash(system/memory mark-seen *)"
@@ -88,6 +88,19 @@ PRE() {
     gtm_data_block "inbox file names" < "$FL_TMP"; rm -f "$FL_TMP"
   fi
   echo "  $n file(s)$([ "$n" -gt 30 ] && echo ", first 30 listed")"
+
+  rows=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if [ -x system/memory ] && system/memory seen feedback-loop "$FL_PRODUCT" "${f%%$'\t'*}" >/dev/null 2>&1; then continue; fi
+    rows="$rows  $f"$'\n'
+  done < <(system/dx-notes open 2>/dev/null)
+  if [ -n "$rows" ]; then
+    echo "Open DX notes in knowledge/dx-notes.md not yet captured (key, stage, severity, type, title):"
+    printf '%s' "$rows" | gtm_data_block "dx notes"
+  else
+    echo "DX notes: no open sections in knowledge/dx-notes.md that are not captured yet."
+  fi
 
   if [ -n "$FL_REPOS" ]; then
     echo "New issues in feedback repos since $since (number, title, url, labels, created):"

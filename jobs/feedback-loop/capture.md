@@ -7,6 +7,7 @@ Part of the `feedback-loop` job.
 | Source | How | Seen key |
 |---|---|---|
 | Knowledge inbox | The facts list inbox files not yet captured. Read each; most are not feedback (skip those, still mark them seen) | the file path |
+| DX notes (the team's own use) | The facts list open sections of `knowledge/dx-notes.md` not yet captured. Read the section; it already holds the stage, type, severity, and exact output. `public: no`; Who is "the team (dogfooding)" | the key in the facts (`knowledge/dx-notes.md#<date>-<slug>`) |
 | Feedback repos | The facts list new issues per repo. Read a body with `gh issue view <url> --json title,body,labels,createdAt` (never ask for the author or comments) | the issue URL |
 | Meeting notes (optional connector) | Only the tools in the facts. Meetings in the capture window; read notes, and the transcript only when the notes lack the problem | the meeting ID |
 | Quiver (Quiver mode) | `list_research_entries`: entries titled `Feedback:` are records; other entries with a product signal may hold feedback | the entry ID |
@@ -52,6 +53,8 @@ Workaround: <what they do instead, or none>
 ```
 
 Quiver mode: `save_research_entry` with the same title, `research_date`, `product_signal` true, `contact_company` when known (never a contact name), the body lines above plus `Source:` in `raw_notes`, and `product_note` exactly `feedback; status: new; work: none; theme: <slug>`. Later state changes update `product_note` only, never `raw_notes`, since an update replaces the notes.
+
+DX notes are the team's voice. All of them together count as one voice in the routing test, never as outside developers; a bug or docs note still routes on its own. Why: two teammates hitting a problem is not two customers asking for it.
 
 ## Matching
 

@@ -4,7 +4,7 @@ The product feedback loop in one daily job. It captures feedback, drafts the iss
 
 - **Schedule:** `daily 09:20`. Off by default; add `feedback-loop` to `ENABLED_JOBS` in `os.conf`.
 - **Run by hand:** `system/run-job feedback-loop [product]`.
-- **Reads:** new files in `knowledge/inbox/` (paste feedback from emails, calls, or chats there), new issues in the public feedback repos you list, and optional meeting-note connectors. With hosted Quiver, also your research entries.
+- **Reads:** new files in `knowledge/inbox/` (paste feedback from emails, calls, or chats there), open sections of `knowledge/dx-notes.md` (friction your team logged with the `dogfooding` skill), new issues in the public feedback repos you list, and optional meeting-note connectors. With hosted Quiver, also your research entries.
 - **Writes:** one feedback record per voice and problem (`outputs/feedback/<product>/`, or Quiver research entries titled `Feedback:`), and one report through the store.
 - **Silent:** a day with nothing new, nothing to route, and nothing shipped prints one line and saves nothing.
 
