@@ -90,15 +90,15 @@ Finish by printing the Decisions block (exact pipe format) as the last thing."
       echo "Candidates from profile/$DD_PRODUCT/competitors.md, in file order:"
       printf '%s\n' "${names:-(none listed)}" | sed 's/^/  /' | gtm_data_block "competitor candidates"
       echo "Earlier teardowns (date, file, title), oldest first:"
-      {
-        find outputs/reports -type f \( -name "competitor-teardown-$DD_PRODUCT-*.md" -o -name "competitor-deep-dive-$DD_PRODUCT-*.md" \) 2>/dev/null \
-          | while IFS= read -r f; do
-              t="$(grep -m1 -E '^(title:|# )' "$f" | sed -E 's/^(title:|#) *//')"
-              printf '%s\t%s\t%s\n' "$(printf '%s' "$f" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}\.md$' | cut -c1-10)" "$f" "$t"
-            done | sort
-      } > "${DD_TMP:=$(mktemp)}"
-      if [ -s "$DD_TMP" ]; then gtm_data_block "earlier teardowns" < "$DD_TMP"; else echo "  (none yet)"; fi
-      rm -f "$DD_TMP"
+      # Anchored on the full name, so product "acme" never picks up "acme-api" teardowns.
+      local listing
+      listing="$(find outputs/reports -type f \( -name "competitor-teardown-$DD_PRODUCT-*.md" -o -name "competitor-deep-dive-$DD_PRODUCT-*.md" \) 2>/dev/null \
+        | grep -E "/(competitor-teardown|competitor-deep-dive)-$DD_PRODUCT-[0-9]{4}-[0-9]{2}-[0-9]{2}\.md$" \
+        | while IFS= read -r f; do
+            t="$(grep -m1 -E '^(title:|# )' "$f" | sed -E 's/^(title:|#) *//')"
+            printf '%s\t%s\t%s\n' "$(printf '%s' "$f" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}\.md$' | cut -c1-10)" "$f" "$t"
+          done | sort)"
+      if [ -n "$listing" ]; then printf '%s\n' "$listing" | gtm_data_block "earlier teardowns"; else echo "  (none yet)"; fi
       journey="$(system/store prior-report "$DD_PRODUCT" journey-audit 2>/dev/null)" || journey=""
       echo "Your newest journey audit, for the stage-by-stage comparison: ${journey:-none yet (compare against the default benchmarks in skills/job-conventions/journey.md)}"
     else
