@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# Install, list, and remove the schedules for enabled jobs, and link skills for Claude Code.
+#
+#   system/schedule install [--dry-run]      schedule every job in ENABLED_JOBS (os.conf), save the current
+#                                            PATH to state/runner-path, and run link-skills
+#   system/schedule list                     what is installed
+#   system/schedule remove [--dry-run]       remove every GTM OS schedule (nothing else)
+#   system/schedule link-skills [--dry-run]  .claude/skills/<name> links for shared skills and enabled jobs
+#   system/schedule pause [reason]           stop every job from running (schedules stay installed)
+#   system/schedule resume                   let jobs run again
+#
+# Each job's SCHEDULE comes from jobs/<job>/job.sh: "daily HH:MM", "weekly <0-6, 0 = Sunday> HH:MM",
+# or "every <minutes>". Every scheduled run is system/run-job <job>, logging to state/logs/<job>.log.
+# macOS uses launchd (one agent per job, label dev.gtm-os.<job>); Linux uses a marked block in the
+# user crontab (# >>> gtm-os ... # <<< gtm-os). Jobs run only while the computer is awake; a missed
+# daily or weekly run happens once on wake (launchd) and the runner's day lock stops a second one.
+#
+# --dry-run prints what would be written and changes nothing.
+# Env: GTM_SCHEDULER=launchd|cron picks the backend. GTM_LAUNCHD_DIR, GTM_LAUNCHCTL, and
+# GTM_CRONTAB_CMD override the agents folder, launchctl, and crontab (tests).
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib/config.sh
+. "$HERE/lib/config.sh"
+gtm_load_conf || exit 2
+
+ROOT="$(gtm_root)"
+STATE="$(gtm_state)"
+LOGS="$STATE/logs"
+
+usage() {
+  echo "usage: system/schedule install [--dry-run] | list | remove [--dry-run] | link-skills [--dry-run]" >&2
+  exit 2
+}
+
+cmd="${1:-}"; [ -n "$cmd" ] || usage
+shift
+PAUSE_REASON=""
+if [ "$cmd" = pause ]; then PAUSE_REASON="$*"; set --; fi
+DRY=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    *) usage ;;
+  esac
+  shift
+done
+
+# parse_spec <spec>: set SP_KIND (daily|weekly|every), SP_DOW, SP_HH, SP_MM, SP_MIN. Return 1 if invalid.
+parse_spec() {
+  local kind a b extra
+  read -r kind a b extra <<< "$1"
+  SP_KIND="$kind"; SP_DOW=""; SP_HH=""; SP_MM=""; SP_MIN=""
+  [ -z "${extra:-}" ] || return 1
+  case "$kind" in
+    daily)
+      [ -z "${b:-}" ] && [[ "${a:-}" =~ ^([01][0-9]|2[0-3]):([0-5][0-9])$ ]] || return 1
+      SP_HH=$((10#${a%%:*})); SP_MM=$((10#${a##*:})) ;;
+    weekly)
+      [[ "${a:-}" =~ ^[0-6]$ ]] && [[ "${b:-}" =~ ^([01][0-9]|2[0-3]):([0-5][0-9])$ ]] || return 1
+      SP_DOW="$a"; SP_HH=$((10#${b%%:*})); SP_MM=$((10#${b##*:})) ;;
+    every)
+      [ -z "${b:-}" ] && [[ "${a:-}" =~ ^[1-9][0-9]*$ ]] || return 1
+      SP_MIN="$a" ;;
+    *) return 1 ;;
+  esac
+}
+
+# job_schedule <job>: the SCHEDULE a job file sets (sourced in a subshell, as the runner would).
+job_schedule() {
+  (
+    set +u
+    cd "$ROOT" || exit 1
+    GTM_PRODUCT="$(gtm_products | head -n 1)"
+    GTM_STORE_MODE="$(gtm_store_mode "$GTM_PRODUCT")"
+    GTM_RUN_DATE="$(date +%F)"
+    export GTM_PRODUCT GTM_STORE_MODE GTM_RUN_DATE GTM_ROOT="$ROOT" GTM_STATE_ROOT="$STATE"
+    SCHEDULE=""
+    # shellcheck source=/dev/null
+    . "$ROOT/jobs/$1/job.sh" >/dev/null 2>&1 </dev/null
+    printf '%s' "$SCHEDULE"
+  )
+}
+
+# Enabled jobs that can be scheduled: fills SCHED_JOBS and SCHED_SPECS (parallel arrays).
+# Prints a line for each job it skips and sets SCHED_ERRORS=1.
+SCHED_JOBS=(); SCHED_SPECS=(); SCHED_ERRORS=0
+collect_jobs() {
+  local job spec seen=" "
+  for job in ${ENABLED_JOBS:-}; do
+    if ! [[ "$job" =~ ^[a-z0-9-]+$ ]]; then echo "skip '$job': job names use lowercase letters, numbers, and hyphens" >&2; SCHED_ERRORS=1; continue; fi
+    case "$seen" in *" $job "*) continue ;; esac
+    seen="$seen$job "
+    if [ ! -f "$ROOT/jobs/$job/job.sh" ]; then echo "skip $job: jobs/$job/job.sh not found (check ENABLED_JOBS in os.conf)" >&2; SCHED_ERRORS=1; continue; fi
+    spec="$(job_schedule "$job")"
+    if ! parse_spec "$spec"; then echo "skip $job: SCHEDULE '$spec' in jobs/$job/job.sh is not 'daily HH:MM', 'weekly <0-6> HH:MM', or 'every <minutes>'" >&2; SCHED_ERRORS=1; continue; fi
+    SCHED_JOBS+=("$job"); SCHED_SPECS+=("$spec")
+  done
+}
+
+# ---- skill links ---------------------------------------------------------------------------------
+
+# skill_name <SKILL.md>: the name: value in its front matter.
+skill_name() {
+  awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit }
+    NR > 1 && /^name:/ { v = $0; sub(/^name:[ \t]*/, "", v); gsub(/^["\047]|["\047][ \t]*$/, "", v); sub(/[ \t]+$/, "", v); print v; exit }' "$1"
+}
+
+link_skills() {
+  local dir="$ROOT/.claude/skills" want=" " d name target link cur job n_link=0 n_rm=0
+  if [ -L "$dir" ]; then
+    if [ "$DRY" = 1 ]; then echo "would replace the .claude/skills link with a folder of links"
+    else rm -f "$dir"; fi
+  fi
+  [ "$DRY" = 1 ] || mkdir -p "$dir"
+
+  # want_link <name> <target relative to .claude/skills>
+  want_link() {
+    name="$1"; target="$2"
+    if ! [[ "$name" =~ ^[a-z0-9-]+$ ]]; then echo "skip ${target#../../}: front matter name '$name' must use lowercase letters, numbers, and hyphens" >&2; return; fi
+    case "$want" in *" $name "*) echo "skip ${target#../../}: another skill is already named $name" >&2; return ;; esac
+    want="$want$name "
+    link="$dir/$name"
+    if [ -L "$link" ]; then
+      cur="$(readlink "$link")"
+      [ "$cur" = "$target" ] && return
+    elif [ -e "$link" ]; then
+      echo "skip $name: .claude/skills/$name exists and is not a link" >&2
+      return
+    fi
+    if [ "$DRY" = 1 ]; then echo "would link $name -> ${target#../../}"; return; fi
+    rm -f "$link" && ln -s "$target" "$link" && n_link=$((n_link + 1)) && echo "linked $name -> ${target#../../}"
+  }
+
+  for d in "$ROOT"/skills/*/; do
+    d="${d%/}"
+    [ -f "$d/SKILL.md" ] || continue
+    want_link "$(skill_name "$d/SKILL.md")" "../../skills/${d##*/}"
+  done
+  for job in ${ENABLED_JOBS:-}; do
+    [[ "$job" =~ ^[a-z0-9-]+$ ]] || continue
+    [ -f "$ROOT/jobs/$job/SKILL.md" ] || continue
+    want_link "$(skill_name "$ROOT/jobs/$job/SKILL.md")" "../../jobs/$job"
+  done
+
+  # Remove links into skills/ or jobs/ that are no longer wanted (disabled jobs, removed skills).
+  # Links of the person's own, pointing anywhere else, are left alone.
+  for link in "$dir"/*; do
+    [ -L "$link" ] || continue
+    name="${link##*/}"
+    cur="$(readlink "$link")"
+    case "$cur" in ../../skills/*|../../jobs/*) ;; *) continue ;; esac
+    case "$want" in *" $name "*) continue ;; esac
+    if [ "$DRY" = 1 ]; then echo "would remove link $name"; continue; fi
+    rm -f "$link" && n_rm=$((n_rm + 1)) && echo "removed link $name"
+  done
+  [ "$DRY" = 1 ] || echo "skills: $(printf '%s' "$want" | wc -w | tr -d ' ') linked in .claude/skills ($n_link new, $n_rm removed)"
+}
+
+# ---- backends ------------------------------------------------------------------------------------
+
+BACKEND="${GTM_SCHEDULER:-}"
+if [ -z "$BACKEND" ]; then
+  if [ "$(uname -s)" = Darwin ]; then BACKEND=launchd; else BACKEND=cron; fi
+fi
+case "$BACKEND" in
+  launchd)
+    # shellcheck source-path=SCRIPTDIR source=schedule.d/launchd.sh
+    . "$HERE/schedule.d/launchd.sh" ;;
+  cron)
+    # shellcheck source-path=SCRIPTDIR source=schedule.d/cron.sh
+    . "$HERE/schedule.d/cron.sh" ;;
+  *) echo "schedule: GTM_SCHEDULER must be launchd or cron (got '$BACKEND')" >&2; exit 2 ;;
+esac
+
+case "$cmd" in
+  install)
+    collect_jobs
+    [ "$DRY" = 1 ] || mkdir -p "$LOGS"
+    backend_install || SCHED_ERRORS=1
+    if [ "$DRY" = 1 ]; then
+      echo "would save the current PATH to state/runner-path: $PATH"
+    else
+      printf '%s\n' "$PATH" > "$STATE/runner-path"
+    fi
+    link_skills
+    exit "$SCHED_ERRORS" ;;
+  list) backend_list ;;
+  remove) backend_remove ;;
+  link-skills) link_skills ;;
+  pause)
+    printf '%s %s\n' "$(date -u +%FT%TZ)" "$(printf '%s' "${PAUSE_REASON:-paused by hand}" | tr '\n' ' ')" > "$STATE/PAUSED"
+    echo "Paused. No job will run until: system/schedule resume" ;;
+  resume)
+    if [ -f "$STATE/PAUSED" ]; then rm -f "$STATE/PAUSED"; echo "Resumed. Jobs run on their next scheduled time."
+    else echo "Not paused."; fi ;;
+  *) usage ;;
+esac

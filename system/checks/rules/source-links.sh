@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Sources on everything that makes a claim:
-# 1. Every decision's evidence field is a link (http://, https://, or file://).
+# 1. Every decision's evidence field is a link (http://, https://, file://), a repo path
+#    under outputs/, knowledge/, or profile/, or "none" on a setup decision (artifact: none).
 # 2. A bullet or table row with a figure in it (a number that is not a date, version,
 #    ID, or list marker) sits in a section that links a source somewhere. Sections named
 #    Decisions, Coverage, Log, Deferred, Method, Sources, Notes, Window, Inputs, or any
@@ -11,7 +12,11 @@ check_source_links() {
   while IFS=$'\t' read -r n line; do
     if [[ "$line" =~ evidence:\ ([^ |]+) ]]; then
       ev="${BASH_REMATCH[1]}"
-      [[ "$ev" =~ ^(https?|file):// ]] || chk_fail source-links "line $n: decision evidence is not a link: $ev"
+      if [[ "$ev" =~ ^(https?|file):// ]]; then :
+      elif [[ "$ev" =~ ^(outputs|knowledge|profile)/[^[:space:]]+$ ]]; then :
+      elif [ "$ev" = none ] && [[ "$line" =~ artifact:\ none ]]; then :
+      else chk_fail source-links "line $n: decision evidence is not a link or repo path: $ev"
+      fi
     else
       chk_fail source-links "line $n: decision has no evidence link"
     fi

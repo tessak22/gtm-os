@@ -11,7 +11,7 @@ The person using it may not be technical. Do the typing for them: run the comman
 ## Safety: drafts, not actions
 
 - Nothing here posts, publishes, sends, spends, or merges on its own. Jobs draft and propose. The person approves in the morning queue (`/morning`), then posts or sends it themselves.
-- A yes in the morning queue turns into a task, a printed draft, or a proposed profile edit. Never a public action.
+- A yes in the morning queue turns into a task, a printed draft, or a proposed profile edit. Never a public action. One exception: a yes to "File this Quiver issue" files that section as a GitHub issue on the Quiver repo.
 - Never read or print a secret. Scripts fetch secrets through `system/secret`; the agent session never runs `system/secret get`.
 - Never invent facts, numbers, quotes, or sources.
 
@@ -20,10 +20,10 @@ The person using it may not be technical. Do the typing for them: run the comman
 | Folder | What it holds |
 |---|---|
 | `os.conf` | Settings: products, Quiver on or off, quiet hours, enabled jobs, models. No secrets. |
-| `profile/` | One folder per product: product, audience, voice, competitors, sources. Used when Quiver is off. |
+| `profile/<product>/` | One folder per product: product, audience, voice, competitors, sources. Used when Quiver is off. |
 | `jobs/` | One folder per scheduled job: `job.sh`, `SKILL.md`, `expectations.md`, `README.md`. |
 | `skills/` | Shared skills: setup, morning, job-conventions, state-of-work, kb-health, review, add-a-job, and on-demand skills. |
-| `voices/` | One voice profile per author, for bylined writing. |
+| `profile/voices/` | One voice profile per author, for bylined writing. |
 | `memory/` | The person's preferences, one fact per file, indexed in `memory/MEMORY.md`. |
 | `knowledge/` | The person's knowledge base: `inbox/`, notes, `index.md`, `decisions/`, `friction.md`. |
 | `outputs/` | Reports, drafts, and tasks when Quiver is off. Gitignored by default. |
@@ -38,6 +38,7 @@ Product context, reports, research, and tasks go through the store. `os.conf` se
 - Read context with `system/store context <product>`. Never take positioning, audience, voice, or competitors from memory or an old report.
 - Save, read prior reports, and add tasks the way `skills/job-conventions/SKILL.md` describes for the current mode.
 - With Quiver, propose context changes with `propose_context_update`. Never `apply_context_update`.
+- When Quiver errors, returns something wrong, or the person wishes it did something it does not, append a section to `knowledge/quiver-feedback.md` in the format that file shows (one problem per section; add detail to an existing one instead of repeating it). Redact keys, emails, names, and workspace URLs. Never write the `- Issue:` line; `system/quiver-feedback` adds it when it files the issue (per `QUIVER_FEEDBACK` in `os.conf`).
 
 ## The memory rule
 
@@ -55,16 +56,19 @@ When the person states a preference or corrects you ("never use that word", "lea
    Then the fact, and why, in a few lines. One fact per file.
 3. Add one line to `memory/MEMORY.md`: `- [<name>](<file>) - <description>`.
 
+One current value per preference: the newer statement replaces the older. Rewrite the rule in the note and add a last line `- Changed YYYY-MM-DD: was <old rule>`. When a fact is ambiguous (two people with the same name), save it with `trust: tentative` and ask the person once to confirm.
+
 Read `memory/MEMORY.md` at the start of a session and follow what it says. The person's own words win over these defaults.
 
-Events (runs, reports, approvals, edits) are captured automatically by hooks into the memory database. You do not write those by hand. Use `system/memory search <words>` to find past work.
+Events (runs, reports, approvals, edits) are captured automatically by hooks into the memory database. You do not write those by hand. Use `system/memory search <words>` to find past work. Correct a saved event with `system/memory update <id> ... --reason R`; hide one with `system/memory forget <id> --reason R`. Use `forget --hard <id>` only for something that should never have been saved, such as a secret.
 
 ## The knowledge rule
 
-- New raw input (pasted notes, transcripts, links, threads, research) goes to `knowledge/inbox/` as one markdown file, or to a Quiver research entry (`save_research_entry`) when Quiver is on. Do not file raw input straight into notes, memory, or the profile.
-- Every knowledge note carries front matter: `source`, `date`, `trust` (verified, reported, guess), and `review_by`.
-- `knowledge/index.md` says where things live, including pointers to outside systems. Point to facts; do not copy them.
-- The weekly `kb-health` check files the inbox and proposes fixes. It proposes; the person approves.
+Before saving, filing, or looking up anything in `knowledge/`, load the `knowledge` skill. In short:
+
+- Raw input goes to `knowledge/inbox/` (or a Quiver research entry) first; the weekly `kb-health` check proposes where it belongs.
+- To find something, read the Notes section of `knowledge/index.md` first and open the note before answering from it.
+- New notes go through `system/kb new`, which writes the front matter and the index line. Run `system/kb check` after any change.
 
 ## Voice defaults
 

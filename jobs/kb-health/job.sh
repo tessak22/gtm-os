@@ -1,12 +1,15 @@
 # shellcheck shell=bash disable=SC2034  # SCHEDULE, PROMPT, ALLOWED_TOOLS are read by system/run-job
 # kb-health: weekly knowledge health check. Runs the shared kb-health skill (skills/kb-health/SKILL.md).
 # Sourced by system/run-job from the repo root, with GTM_PRODUCT, GTM_STORE_MODE, and GTM_RUN_DATE exported.
-# Mechanical checks (AGENTS.md size, inbox items, review_by dates, memory index, repeated failures) run in PRE;
+# Mechanical checks (AGENTS.md size, inbox items, review_by dates, notes index, memory index, repeated failures) run in PRE;
 # the session judges them, checks for contradictions with the product context, and proposes fixes.
 # Shared checks run only for the first product in PRODUCTS; the context check runs for every product.
 # Writes: one saved report through the store; appends to knowledge/friction.md (a log). Proposes everything else.
 
 SCHEDULE="weekly 1 09:20"
+
+# shellcheck source=../../system/lib/untrusted.sh
+. system/lib/untrusted.sh
 
 KB_DATE="${GTM_RUN_DATE:-$(date +%F)}"
 KB_PRODUCT="${GTM_PRODUCT:-all}"
@@ -18,9 +21,10 @@ below, so do not re-run them. Propose, don't apply: your only writes are saving 
 AGENTS.md, jobs, or skills; never change a task. End with the Decisions block (max 5, exact pipe format) as the \
 last thing you print."
 
-ALLOWED_TOOLS=("Skill" "Read" "Glob" "Grep" "Edit(knowledge/friction.md)"
+ALLOWED_TOOLS=("Skill" "Read(knowledge/**)" "Read(memory/**)" "Read(profile/**)" "Read(skills/**)" "Read(jobs/**)"
+  "Read(AGENTS.md)" "Read(CLAUDE.md)" "Read(state/decisions/**)" "Glob(./**)" "Grep(./**)" "Edit(knowledge/friction.md)"
   "Bash(date *)" "Bash(ls *)" "Bash(wc *)" "Bash(head *)" "Bash(tail *)"
-  "Bash(system/store *)" "Bash(system/memory recent *)" "Bash(system/memory search *)")
+  "Bash(system/kb check)" "Bash(system/kb list)" "Bash(system/kb due *)" "Bash(system/store *)" "Bash(system/memory prefs-check)" "Bash(system/memory recent *)" "Bash(system/memory search *)")
 
 # kb_first_product: exit 0 when this run's product is the first in PRODUCTS (or PRODUCTS is unset).
 kb_first_product() {
@@ -29,17 +33,8 @@ kb_first_product() {
   [ -z "$first" ] || [ "$first" = "$KB_PRODUCT" ]
 }
 
-# kb_front FILE KEY: the value of KEY in FILE's YAML front matter, or empty.
-kb_front() {
-  awk -v key="$2" '
-    NR == 1 && $0 != "---" { exit }
-    NR > 1 && $0 == "---" { exit }
-    NR > 1 && index($0, key ":") == 1 { v = substr($0, length(key) + 2); gsub(/^[ \t"\047]+|[ \t"\047]+$/, "", v); print v; exit }
-  ' "$1"
-}
-
 PRE() {
-  local f n b due missing
+  local f n b
   echo "Run date: $KB_DATE. Product: $KB_PRODUCT. Store: ${GTM_STORE_MODE:-files}."
   if ! kb_first_product; then
     echo "Shared checks: skipped for this product (they ran for the first product in PRODUCTS). Run only the context check (check 3)."
@@ -59,23 +54,13 @@ PRE() {
     while IFS= read -r f; do
       n=$((n + 1))
       [ "$n" -le 30 ] && echo "  $f"
-    done < <(find knowledge/inbox -type f ! -name '.gitkeep' | sort)
+    done < <(find knowledge/inbox -type f ! -name '.gitkeep' | sort) > "${KB_TMP:=$(mktemp)}"
+    gtm_data_block "inbox file names" < "$KB_TMP"; rm -f "$KB_TMP"
   fi
   echo "  $n item(s)$([ "$n" -gt 30 ] && echo ", first 30 listed")"
 
-  echo "Notes past review_by or missing front matter (knowledge/, not inbox):"
-  if [ -d knowledge ]; then
-    while IFS= read -r f; do
-      missing=""
-      for b in source date trust review_by; do
-        [ -n "$(kb_front "$f" "$b")" ] || missing="$missing $b"
-      done
-      due="$(kb_front "$f" review_by)"
-      if [ -n "$due" ] && [[ "$due" < "$KB_DATE" ]]; then echo "  PAST $f (review_by $due)"; fi
-      [ -z "$missing" ] || echo "  FRONT MATTER $f missing:$missing"
-    done < <(find knowledge -type f -name '*.md' ! -path 'knowledge/inbox/*' ! -name 'index.md' ! -name 'friction.md' | sort)
-  fi
-
+  echo "Knowledge base (system/kb check):"
+  system/kb check 2>&1 | sed 's/^/  /'
   echo "Memory (memory/):"
   if [ -f memory/MEMORY.md ]; then
     echo "  MEMORY.md: $(wc -l < memory/MEMORY.md | tr -d ' ') lines, $(wc -c < memory/MEMORY.md | tr -d ' ') bytes"

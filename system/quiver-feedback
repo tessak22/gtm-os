@@ -1,0 +1,505 @@
+#!/usr/bin/env bash
+# File Quiver problems and wishes as GitHub issues on the public Quiver repo.
+# Sections live in knowledge/quiver-feedback.md (format in that file). A section with a
+# "- Issue:" line is done: filed, commented on a duplicate, skipped, or blocked.
+#
+# Usage:
+#   system/quiver-feedback file [--dry-run] [--only "<title>"]
+#                       file every unfiled section (or one), writing "- Issue: <url>" back
+#   system/quiver-feedback pending [--queue]
+#                       unfiled sections as morning-queue decision lines; --queue also writes
+#                       them to state/decisions/inbox/ (each title once)
+#   system/quiver-feedback skip "<title>"
+#                       mark one unfiled section "- Issue: skipped (<date>)"
+#   system/quiver-feedback draft --tool <name> --error <text> [--request <json>] [--response <text>]
+#                       append a bug section for an unexpected Quiver error (system/store calls it);
+#                       does nothing when QUIVER_FEEDBACK is off or the same error was drafted in
+#                       the last 7 days; with auto, files it too
+#
+# Settings (os.conf): QUIVER_FEEDBACK ask|auto|off (default ask); QUIVER_REPO (default
+# built-for-devs/quiver). GTM_GH overrides the gh command (tests use a fake).
+# Before anything leaves the machine, text goes through system/lib/redact.sh, then home paths,
+# the repo path, emails, bearer tokens, and Quiver workspace hosts are stripped, then
+# system/checks/leak-scan runs. A leak-scan hit blocks the section instead of filing it.
+#
+# Exit codes: 0 ok, 1 a section was invalid, blocked, or failed, 2 bad usage or config,
+# 3 gh is missing or not logged in (sections stay unfiled).
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib/config.sh
+. "$HERE/lib/config.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/redact.sh
+. "$HERE/lib/redact.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/lock.sh
+. "$HERE/lib/lock.sh"
+gtm_load_conf || exit 2
+
+ROOT="$(gtm_root)"
+NOTES="${GTM_QF_NOTES:-$ROOT/knowledge/quiver-feedback.md}"
+REPO="${QUIVER_REPO:-built-for-devs/quiver}"
+GH="${GTM_GH:-gh}"
+SETTING="${QUIVER_FEEDBACK:-ask}"
+LEAK_SCAN="$HERE/checks/leak-scan"
+LEAK_PATTERNS="$HERE/checks/leak-patterns.txt"
+AREAS="mcp context artifacts campaigns sessions onboarding performance ui dx auth infrastructure"
+LOCK="quiver-feedback"
+TODAY="$(date +%F)"
+
+die() { echo "quiver-feedback: $1" >&2; exit "${2:-2}"; }
+usage() { sed -n '6,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+[[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "QUIVER_REPO must look like owner/repo (got '$REPO')"
+
+# --- parsing -------------------------------------------------------------------------------
+
+# Sections as a JSON array: {line, end, date, title, header, fields:{type, area, what, expected,
+# impact, workaround, issue}}. Headers inside code fences are ignored; lines that do not start a
+# field continue the previous field.
+qf_parse() {
+  [ -f "$NOTES" ] || { echo '[]'; return 0; }
+  jq -R -s '
+    def keyof($k):
+      ($k | ascii_downcase) as $l
+      | if $l == "type" then "type" elif $l == "area" then "area"
+        elif $l == "what happened" then "what" elif $l == "expected" then "expected"
+        elif $l == "impact" then "impact" elif $l == "workaround" then "workaround"
+        elif $l == "issue" then "issue" else null end;
+    def close: if .cur then .secs += [.cur] | .cur = null else . end;
+    (split("\n")) as $lines
+    | reduce range(0; $lines | length) as $i ({secs: [], cur: null, fence: false};
+        $lines[$i] as $l
+        | ($l | test("^\\s*(```|~~~)")) as $isfence
+        | if (.fence | not) and ($l | test("^## [0-9]{4}-[0-9]{2}-[0-9]{2}: .*[^ ]")) then
+            close
+            | ($l | capture("^## (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2}): +(?<t>.*?) *$")) as $h
+            | .cur = {line: ($i + 1), end: ($i + 1), date: $h.d, title: $h.t, header: $l, fields: {}, last: null}
+          elif (.fence | not) and ($l | test("^#{1,2} ")) then close
+          elif .cur == null then .
+          else
+            (if (.fence | not) and ($l | test("^- [A-Za-z ]+:")) then
+               ($l | capture("^- (?<k>[A-Za-z ]+?) *:[ \t]*(?<v>.*)$")) as $f
+               | keyof($f.k) as $key
+               | if $key then .cur.fields[$key] = $f.v | .cur.last = $key
+                 elif .cur.last then .cur.fields[.cur.last] += "\n" + $l
+                 else . end
+             elif .cur.last then .cur.fields[.cur.last] += "\n" + ($l | sub("^  "; ""))
+             else . end)
+            | if ($l | test("\\S")) then .cur.end = ($i + 1) else . end
+          end
+        | if $isfence then .fence = (.fence | not) else . end)
+    | close
+    | .secs
+    | map(.fields |= with_entries(.value |= (sub("^\\s+"; "") | sub("\\s+$"; ""))) | del(.last))
+  ' "$NOTES"
+}
+
+qf_unfiled() { qf_parse | jq -c '.[] | select((.fields.issue // "") == "")'; }
+
+# qf_validate <section-json>: one problem per line, nothing when valid.
+qf_validate() {
+  printf '%s' "$1" | jq -r --arg areas "$AREAS" '
+    ($areas | split(" ")) as $a
+    | .fields as $f
+    | (if (.title | length) < 5 then "title is too short" else empty end),
+      (if (.title | length) > 120 then "title is longer than 120 characters" else empty end),
+      (if ($f.type // "") == "" then "missing \"- Type:\" (bug or feature)"
+       elif ($f.type | ascii_downcase | IN("bug", "feature") | not) then "Type must be bug or feature (got \"\($f.type)\")"
+       else empty end),
+      (if ($f.area // "") == "" then "missing \"- Area:\" (one area label or none)"
+       elif ($f.area | ascii_downcase) as $x | ($x == "none" or ($a | index($x))) | not
+       then "Area must be one of: \($areas), or none (got \"\($f.area)\")"
+       else empty end),
+      (if ($f.what // "") == "" then "missing \"- What happened:\"" else empty end),
+      (if ($f.expected // "") == "" then "missing \"- Expected:\"" else empty end),
+      (if ($f.impact // "") == "" then "missing \"- Impact:\"" else empty end),
+      (if ($f.workaround // "") == "" then "missing \"- Workaround:\"" else empty end)'
+}
+
+# --- redaction -----------------------------------------------------------------------------
+
+# Hosts of every QUIVER_URL setting in os.conf, one per line.
+qf_quiver_hosts() {
+  local v name
+  for name in QUIVER_URL $(set | sed -n 's/^\(QUIVER_URL_[A-Za-z0-9_]*\)=.*/\1/p'); do
+    eval "v=\${$name:-}"
+    [ -n "$v" ] || continue
+    v="${v#*://}"; v="${v%%/*}"; v="${v%%:*}"
+    [ -n "$v" ] && printf '%s\n' "$v"
+  done
+}
+
+# sed-escape a literal for use in a basic regex with "|" as the delimiter.
+qf_sed_lit() { printf '%s' "$1" | sed 's/[][\.*^$|/+?(){}]/\\&/g'; }
+
+# stdin -> stdout, safe to send: secrets, paths, emails, tokens, and workspace hosts removed.
+qf_scrub() {
+  local args=() h home="${HOME:-}" root="$ROOT"
+  args+=(-e 's/([Aa]uthorization:)[[:space:]]*(([Bb]earer|[Bb]asic|[Tt]oken)[[:space:]]+)?[^[:space:]"]+/\1 [redacted]/g')
+  args+=(-e 's/[Bb]earer[[:space:]]+[^[:space:]"]+/Bearer [redacted]/g')
+  [ -n "$root" ] && [ "$root" != / ] && args+=(-e "s|$(qf_sed_lit "$root")|<gtm-os>|g")
+  [ -n "$home" ] && [ "$home" != / ] && args+=(-e "s|$(qf_sed_lit "$home")|~|g")
+  args+=(-e 's#/(Users|home)/[^/[:space:]"]+#~#g')
+  args+=(-e 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/[email]/g')
+  while IFS= read -r h; do
+    [ -n "$h" ] && args+=(-e "s|$(qf_sed_lit "$h")|[workspace]|g")
+  done < <(qf_quiver_hosts)
+  # Any workspace subdomain of quivergtm.dev, keeping the public www host.
+  args+=(-e 's/www\.quivergtm\.dev/@@QF_WWW@@/g' -e 's/[A-Za-z0-9-]+\.quivergtm\.dev/[workspace]/g' -e 's/@@QF_WWW@@/www.quivergtm.dev/g')
+  gtm_redact | sed -E "${args[@]}"
+}
+
+# qf_leak <file>: prints a reason when the leak scan finds anything, else nothing.
+qf_leak() {
+  local out term
+  out="$("$LEAK_SCAN" "$1" 2>/dev/null)" && return 0
+  term="$(printf '%s\n' "$out" | sed -n 's/^LEAK [^:]*:[0-9]*: //p' | head -n 1)"
+  if [ -z "$term" ]; then
+    echo "leak scan failed"
+  elif grep -qxF -- "$term" "$LEAK_PATTERNS" 2>/dev/null; then
+    echo "leak scan matched $term"
+  else
+    echo "leak scan matched a private term from your denylist"
+  fi
+}
+
+# --- issue text ----------------------------------------------------------------------------
+
+qf_labels() { # qf_labels <section-json> -> one label per line
+  printf '%s' "$1" | jq -r '
+    (if (.fields.type | ascii_downcase) == "feature" then "enhancement" else "bug" end),
+    ((.fields.area | ascii_downcase) | select(. != "none"))'
+}
+
+qf_body() { # qf_body <section-json> -> markdown issue body (not yet scrubbed)
+  printf '%s' "$1" | jq -r '
+    .fields as $f
+    | "**Type:** \($f.type | ascii_downcase)",
+      "**Area:** \($f.area | ascii_downcase)",
+      "**Reported:** \(.date)",
+      "",
+      "### What happened", "", $f.what, "",
+      "### Expected", "", $f.expected, "",
+      "### Impact", "", $f.impact, "",
+      "### Workaround", "", $f.workaround, "",
+      "---",
+      "Filed from GTM OS"'
+}
+
+# Significant lowercase words of a title, one per line, at most 6.
+qf_words() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_\n' ' ' | tr ' ' '\n' \
+    | grep -E '^[a-z0-9_]{3,}$' \
+    | grep -vxE 'the|and|for|with|when|that|this|from|not|does|doesn|but|are|was|its|into|can|cannot|should|would|after|before|then|than|has|have|had|you|our|out|get|got|redacted|workspace' \
+    | awk '!seen[$0]++' | head -n 6
+}
+
+# qf_find_dup <title>: URL of a likely duplicate issue, or nothing.
+# Likely: at least 60% of the title's significant words appear in the issue title (at least 2,
+# or all of them when the title has fewer).
+qf_find_dup() {
+  local words query list
+  words="$(qf_words "$1")"
+  [ -n "$words" ] || return 0
+  query="$(printf '%s\n' "$words" | tr '\n' ' ' | sed 's/ $//')"
+  list="$("$GH" issue list -R "$REPO" --search "$query" --state all --limit 10 --json number,title,url 2>/dev/null)" || return 1
+  printf '%s' "$list" | jq -r --arg w "$query" '
+    ($w | split(" ")) as $mine
+    | ($mine | length) as $n
+    | (if $n < 2 then $n else ([2, (($n * 0.6) | ceil)] | max) end) as $need
+    | [ .[]?
+        | . as $i
+        | ($i.title | ascii_downcase | gsub("[^a-z0-9_]+"; " ") | split(" ")) as $theirs
+        | ([$mine[] | select(. as $m | $theirs | index($m))] | length) as $hit
+        | select($hit >= $need)
+        | {url: $i.url, hit: $hit} ]
+    | sort_by(-.hit) | .[0].url // empty'
+}
+
+# --- writing back --------------------------------------------------------------------------
+
+# qf_mark <header line> <issue text>: add "- Issue: <text>" to the first unfiled section with
+# that header. Callers hold the lock.
+qf_mark() {
+  local header="$1" text="$2" end tmp
+  end="$(qf_parse | jq -r --arg h "$header" \
+    '[.[] | select(.header == $h and ((.fields.issue // "") == ""))][0].end // empty')"
+  [ -n "$end" ] || { echo "quiver-feedback: could not find section '$header' to mark" >&2; return 1; }
+  text="$(printf '%s' "$text" | tr '\n\r' '  ')"
+  tmp="$(mktemp)" || return 1
+  # Copy back with cat so the file keeps its permissions.
+  if awk -v n="$end" -v t="- Issue: $text" '{ print } NR == n { print t }' "$NOTES" > "$tmp"; then
+    cat "$tmp" > "$NOTES"; rm -f "$tmp"
+  else
+    rm -f "$tmp"; return 1
+  fi
+}
+
+with_lock() {
+  local tries=0
+  until gtm_lock "$LOCK" 300; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 120 ] || die "another quiver-feedback run holds the lock; try again in a minute" 1
+    sleep 1
+  done
+  trap 'gtm_unlock "$LOCK"' EXIT
+}
+
+# gh_ready: 0 when gh exists and is logged in; else prints one plain-English fix.
+gh_ready() {
+  if ! command -v "$GH" >/dev/null 2>&1; then
+    echo "The GitHub CLI (gh) is not installed. Install it from https://cli.github.com, run gh auth login in the Terminal app, then run system/quiver-feedback file."
+    return 1
+  fi
+  if ! "$GH" auth status >/dev/null 2>&1; then
+    echo "The GitHub CLI is not logged in. Run gh auth login in the Terminal app, then run system/quiver-feedback file."
+    return 1
+  fi
+  return 0
+}
+
+# --- commands ------------------------------------------------------------------------------
+
+cmd_file() {
+  local dry=0 only="" s sections title header problems tmpd ctitle reason dup labels lab
+  local repo_labels="" url out rc=0 ready=1 fix filed=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --dry-run) dry=1; shift ;;
+      --only) [ "$#" -ge 2 ] || usage; only="$2"; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  [ "$dry" = 1 ] || with_lock
+
+  sections="$(qf_unfiled)"
+  if [ -n "$only" ]; then
+    sections="$(printf '%s\n' "$sections" | jq -c --arg t "$only" 'select(.title == $t)' 2>/dev/null)"
+    [ -n "$sections" ] || { echo "No unfiled section titled \"$only\" in knowledge/quiver-feedback.md."; return 1; }
+  fi
+  [ -n "$sections" ] || { echo "Nothing to file."; return 0; }
+
+  if ! fix="$(gh_ready)"; then
+    ready=0
+    if [ "$dry" = 0 ]; then echo "$fix"; return 3; fi
+    echo "Dry run without gh: duplicate search skipped. $fix"
+  fi
+  if [ "$ready" = 1 ]; then
+    repo_labels="$("$GH" label list -R "$REPO" --limit 200 --json name -q '.[].name' 2>/dev/null)" || repo_labels=""
+  fi
+
+  tmpd="$(mktemp -d)" || die "cannot create a temp dir" 1
+  while IFS= read -r s; do
+    [ -n "$s" ] || continue
+    title="$(printf '%s' "$s" | jq -r .title)"
+    header="$(printf '%s' "$s" | jq -r .header)"
+    problems="$(qf_validate "$s")"
+    if [ -n "$problems" ]; then
+      echo "Not filed, fix the section \"$title\":"
+      printf '%s\n' "$problems" | sed 's/^/  - /'
+      rc=1; continue
+    fi
+
+    ctitle="$(printf '%s' "$title" | qf_scrub | head -n 1)"
+    qf_body "$s" | qf_scrub > "$tmpd/body.md"
+    { printf '%s\n\n' "$ctitle"; cat "$tmpd/body.md"; } > "$tmpd/scan.md"
+    reason="$(qf_leak "$tmpd/scan.md")"
+    if [ -n "$reason" ]; then
+      if [ "$dry" = 1 ]; then
+        echo "Would block \"$title\": $reason"
+      else
+        qf_mark "$header" "blocked ($reason)" || rc=1
+        echo "Blocked \"$title\": $reason. Edit the section, delete its Issue line, and file again."
+      fi
+      rc=1; continue
+    fi
+
+    labels=()
+    while IFS= read -r lab; do
+      [ -n "$lab" ] || continue
+      if [ "$lab" = bug ] || [ "$lab" = enhancement ] || [ -z "$repo_labels" ] \
+        || printf '%s\n' "$repo_labels" | grep -qxF "$lab"; then
+        labels+=(--label "$lab")
+      fi
+    done < <(qf_labels "$s")
+
+    dup=""
+    if [ "$ready" = 1 ]; then
+      dup="$(qf_find_dup "$ctitle")" || { echo "Could not search $REPO for duplicates of \"$title\"; left unfiled."; rc=1; continue; }
+    fi
+
+    if [ "$dry" = 1 ]; then
+      echo "=== $title"
+      if [ -n "$dup" ]; then echo "Would comment on $dup"
+      else echo "Would create an issue on $REPO with labels: $(printf '%s ' "${labels[@]}" | sed 's/--label //g; s/ $//')"
+      fi
+      echo "Title: $ctitle"
+      echo
+      cat "$tmpd/body.md"
+      echo
+      continue
+    fi
+
+    if [ -n "$dup" ]; then
+      { printf 'Seen again from GTM OS on %s.\n\n' "$TODAY"; cat "$tmpd/body.md"; } > "$tmpd/comment.md"
+      if ! "$GH" issue comment "$dup" -R "$REPO" --body-file "$tmpd/comment.md" >/dev/null 2>"$tmpd/err"; then
+        echo "Could not comment on $dup for \"$title\": $(head -c 200 "$tmpd/err" | tr '\n' ' ')"
+        rc=1; continue
+      fi
+      url="$dup"
+      echo "Commented on $url (likely duplicate of \"$title\")"
+    else
+      if ! out="$("$GH" issue create -R "$REPO" --title "$ctitle" --body-file "$tmpd/body.md" "${labels[@]}" 2>"$tmpd/err")"; then
+        echo "Could not create an issue for \"$title\": $(head -c 200 "$tmpd/err" | tr '\n' ' ')"
+        rc=1; continue
+      fi
+      url="$(printf '%s\n' "$out" | grep -oE 'https://[^[:space:]]+/issues/[0-9]+' | tail -n 1)"
+      [ -n "$url" ] || { echo "gh did not return an issue URL for \"$title\"; check $REPO before filing again."; rc=1; continue; }
+      echo "Filed $url"
+    fi
+    qf_mark "$header" "$url" || rc=1
+    filed=$((filed + 1))
+  done <<< "$sections"
+  rm -rf "$tmpd"
+  return "$rc"
+}
+
+# One decision line per unfiled section.
+pending_lines() {
+  local s title n=0
+  while IFS= read -r s; do
+    [ -n "$s" ] || continue
+    title="$(printf '%s' "$s" | jq -r .title | tr '|' '/' | sed 's/[?[:space:]]*$//')"
+    n=$((n + 1))
+    printf -- '- D%s | all | quiver-feedback | File this Quiver issue: %s? | recommend: yes | evidence: knowledge/quiver-feedback.md | artifact: knowledge/quiver-feedback.md\n' "$n" "$title"
+  done < <(qf_unfiled)
+}
+
+cmd_pending() {
+  local queue=0 lines new="" line title qfile inbox dest n=1 ts
+  case "${1:-}" in --queue) queue=1 ;; '') ;; *) usage ;; esac
+  [ "$SETTING" = off ] && return 0
+  lines="$(pending_lines)"
+  [ -n "$lines" ] || return 0
+  if [ "$queue" = 0 ]; then printf '%s\n' "$lines"; return 0; fi
+
+  with_lock
+  qfile="$(gtm_state)/quiver-feedback/queued.txt"
+  mkdir -p "$(dirname "$qfile")"; touch "$qfile"
+  while IFS= read -r line; do
+    title="${line#*File this Quiver issue: }"; title="${title%%\? | recommend:*}"
+    grep -qxF -- "$title" "$qfile" && continue
+    printf '%s\n' "$title" >> "$qfile"
+    new="${new}$(printf '%s' "$line" | sed -E "s/^- D[0-9]+ /- D$n /")"$'\n'
+    n=$((n + 1))
+  done <<< "$lines"
+  [ -n "$new" ] || return 0
+  inbox="$(gtm_state)/decisions/inbox"
+  mkdir -p "$inbox"
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+  dest="$inbox/$ts-quiver-feedback-all.md"
+  n=2
+  while [ -e "$dest" ] || [ -e "$inbox/done/${dest##*/}" ]; do dest="$inbox/$ts.$n-quiver-feedback-all.md"; n=$((n + 1)); done
+  { echo "# quiver-feedback all $ts"; echo; echo "## Decisions"; printf '%s' "$new"; } > "$dest.tmp" && mv "$dest.tmp" "$dest"
+  printf '%s' "$new"
+}
+
+cmd_skip() {
+  local title="${1:-}" header
+  [ -n "$title" ] || usage
+  with_lock
+  header="$(qf_unfiled | jq -r --arg t "$title" 'select(.title == $t) | .header' | head -n 1)"
+  [ -n "$header" ] || { echo "No unfiled section titled \"$title\" in knowledge/quiver-feedback.md."; return 1; }
+  qf_mark "$header" "skipped ($TODAY)" && echo "Skipped \"$title\"."
+}
+
+# Short, stable form of an error for titles and dedupe.
+qf_error_key() {
+  printf '%s' "$1" | qf_scrub | tr '\n\r\t' '   ' \
+    | sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/<id>/g; s/[0-9]{4,}/<n>/g; s/[|#`]+/ /g; s/[[:space:]]+/ /g; s/^ //; s/ $//' \
+    | cut -c1-70
+}
+
+# qf_shape <keep-keys>: JSON on stdin with every string replaced by "(N characters)", except
+# values under the comma-separated keys. Keeps the shape of a request or response without the
+# person's content (report text, titles). Text that is not JSON passes through unchanged.
+qf_shape() {
+  local in
+  in="$(cat)"
+  printf '%s' "$in" | jq -c --arg k "$1" '
+    ($k | split(",")) as $keep
+    | def el:
+        if type == "object" then with_entries(if (.key as $x | $keep | index($x)) then . else .value |= el end)
+        elif type == "array" then map(el)
+        elif type == "string" then "(\(length) characters)"
+        else . end;
+      el' 2>/dev/null || printf '%s' "$in"
+}
+
+add_days() { date -j -v"$2"d -f %Y-%m-%d "$1" +%F 2>/dev/null || date -d "$1 $2 days" +%F 2>/dev/null; }
+
+cmd_draft() {
+  local tool="" err="" req="" resp="" key title since header
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --tool) tool="${2:-}"; shift 2 ;;
+      --error) err="${2:-}"; shift 2 ;;
+      --request) req="${2:-}"; shift 2 ;;
+      --response) resp="${2:-}"; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  [[ "$tool" =~ ^[a-z_]+$ ]] || die "draft needs --tool <quiver tool name>"
+  [ -n "$err" ] || die "draft needs --error <text>"
+  [ "$SETTING" = off ] && return 0
+
+  key="$(qf_error_key "$err")"
+  [ -n "$key" ] || key="unexpected error"
+  title="$tool failed: $key"
+  header="## $TODAY: $title"
+  since="$(add_days "$TODAY" -6)"
+
+  with_lock
+  if qf_parse | jq -e --arg t "$title" --arg s "${since:-$TODAY}" \
+    'any(.[]; .title == $t and .date >= $s)' >/dev/null 2>&1; then
+    return 0
+  fi
+  [ -n "$req" ] || req='{}'
+  [ -n "$resp" ] || resp="$err"
+  req="$(printf '%s' "$req" | qf_shape type,limit,status,due_date,skill_used,field,id,artifact_id | qf_scrub | tr '\n\r' '  ' | sed 's/[[:space:]]*$//' | cut -c1-800)"
+  resp="$(printf '%s' "$resp" | qf_shape message,error,code,type,isError,name | qf_scrub | tr '\n\r' '  ' | sed 's/[[:space:]]*$//' | cut -c1-800)"
+  if [ ! -f "$NOTES" ]; then
+    mkdir -p "$(dirname "$NOTES")"
+    printf -- '---\nsource: GTM OS\ndate: %s\ntrust: verified\nreview_by: %s\n---\n\n# Quiver feedback\n' "$TODAY" "$(add_days "$TODAY" +180)" > "$NOTES"
+  fi
+  {
+    printf '\n%s\n' "$header"
+    printf -- '- Type: bug\n- Area: mcp\n'
+    printf -- '- What happened: system/store called the Quiver MCP tool %s and got an unexpected error.\n' "$tool"
+    printf -- '  Request arguments (text values shown as lengths): %s\n' "$req"
+    printf -- '  Response: %s\n' "$resp"
+    printf -- '- Expected: The call succeeds, or returns a documented error that says how to fix it.\n'
+    printf -- '- Impact: The store command stopped with exit 3, so the job could not read or save through Quiver.\n'
+    printf -- '- Workaround: None yet. Drafted automatically by system/store; edit it before it is filed.\n'
+  } >> "$NOTES"
+  gtm_unlock "$LOCK"; trap - EXIT
+
+  if [ "$SETTING" = auto ]; then
+    if [ -n "${GTM_HOOK_SYNC:-}" ]; then
+      "$HERE/quiver-feedback" file --only "$title" || true
+    else
+      nohup "$HERE/quiver-feedback" file --only "$title" </dev/null >/dev/null 2>&1 &
+    fi
+  fi
+  return 0
+}
+
+cmd="${1:-}"; [ -n "$cmd" ] || usage
+shift
+case "$cmd" in
+  file) cmd_file "$@" ;;
+  pending) cmd_pending "$@" ;;
+  skip) cmd_skip "$@" ;;
+  draft) cmd_draft "$@" ;;
+  *) usage ;;
+esac

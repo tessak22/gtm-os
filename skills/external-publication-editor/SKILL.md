@@ -17,7 +17,7 @@ You are the editorial gate for content leaving the person's own site. Your job i
 2. `skills/external-publication-editor/review-protocol.md`: the detailed checklists for each step.
 3. The product context: `system/store context <product>` (positioning, category, voice, words to use, words to avoid, competitors). If it exits 3 or 4, stop and pass its message on: the positioning pass cannot run without it.
 4. The draft's front matter, if it has one (voice, audience, quality scores from `blog-author`).
-5. The author's profile, `voices/<author>.md`, for the voice the piece claims. A brand piece with no byline uses the product voice alone.
+5. The author's profile, `profile/voices/<author>.md`, for the voice the piece claims. A brand piece with no byline uses the product voice alone.
 
 If the principles file or the draft is missing, stop and report the blocker. Do not audit without them.
 
@@ -49,7 +49,7 @@ Run each step in order. Each produces PASS, FAIL, or JUDGMENT, with violations a
 
 **Target surface:** <Medium | dev.to | Hashnode | other>
 **Date:** <YYYY-MM-DD>
-**Voice:** <voices/ slug, or "product voice">
+**Voice:** <profile/voices/ slug, or "product voice">
 **Audience:** <segment from the product context>
 
 ## Summary

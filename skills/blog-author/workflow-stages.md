@@ -31,7 +31,7 @@ Lock the segment and the take before any tournament runs. Everything downstream 
 ### Inputs
 
 - The person's seed topic or formed take.
-- The chosen voice slug (a file in `voices/`).
+- The chosen voice slug (a file in `profile/voices/`).
 - `system/store context <product>`: the audience, the core problem, the customer's own words, why alternatives fall short. This is the only audience source.
 - `knowledge/editorial-principles.md`.
 
@@ -57,7 +57,7 @@ The anchor: take, segment slug, struggling moment, forces profile, and stage. Ev
 ### Gate
 
 - Top candidate scores 12/15 or higher.
-- `voices/<slug>.md` exists and has the six required sections (see `voices/README.md`).
+- `profile/voices/<slug>.md` exists and has the six required sections (see `profile/voices/README.md`).
 - No unresolved audience conflict.
 
 On failure: show the scores and ask the person to sharpen the take or pick another segment.
@@ -106,7 +106,7 @@ Write the headline and the opening paragraph. The headline comes from a tourname
 
 - Anchor, core insight, format.
 - `headline-formulas.md`.
-- `voices/<slug>.md` (opening moves).
+- `profile/voices/<slug>.md` (opening moves).
 
 ### Steps
 
@@ -174,7 +174,7 @@ Write the full body from the blueprint, in the chosen voice, with triggers place
 ### Inputs
 
 - Everything so far.
-- `voices/<slug>.md`.
+- `profile/voices/<slug>.md`.
 - `psychological-triggers.md`.
 - Product voice and words to avoid from the product context.
 

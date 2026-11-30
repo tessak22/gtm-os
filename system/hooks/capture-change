@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# PostToolUse hook: one "change" observation per write the person (or agent) makes to
+# the working parts of GTM OS. Reads the Claude Code hook payload on stdin.
+#
+#   Write | Edit | MultiEdit  under outputs/ knowledge/ profile/ jobs/ skills/ memory/
+#                             title "<tool> <relative path>", body first 500 chars of new content
+#   mcp__quiver-<p>__<write>  save_*, update_*, create_*, propose_*, log_*, add_* Quiver tools
+#                             title "quiver-<p> <tool>: <title>", body first 500 chars of content
+#   Bash system/store ...     save-report and add-task through the store
+#
+# Bodies are redacted (system/lib/redact.sh) before they are stored. Never blocks and never
+# fails the session: always exits 0, errors go to state/logs/hooks.log.
+[ -n "${GTM_HOOK_CHILD:-}" ] && exit 0
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SYS="$(cd "$HERE/.." && pwd)"
+
+. "$SYS/lib/config.sh" 2>/dev/null || exit 0
+. "$SYS/lib/redact.sh" 2>/dev/null || exit 0
+
+main() {
+  gtm_load_conf 2>/dev/null || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+
+  local payload tool session path title body rel root cmd
+  payload="$(head -c 2000000)"
+  printf '%s' "$payload" | jq -e 'type == "object"' >/dev/null 2>&1 || return 0
+  tool="$(printf '%s' "$payload" | jq -r '.tool_name // empty')"
+  session="$(printf '%s' "$payload" | jq -r '.session_id // empty')"
+
+  case "$tool" in
+    Write|Edit|MultiEdit)
+      path="$(printf '%s' "$payload" | jq -r '.tool_input.file_path // empty')"
+      [ -n "$path" ] || return 0
+      case "$path" in *..*) return 0 ;; esac
+      rel=""
+      for root in "${CLAUDE_PROJECT_DIR:-}" "$(printf '%s' "$payload" | jq -r '.cwd // empty')" "$(gtm_root)"; do
+        [ -n "$root" ] || continue
+        root="${root%/}"
+        case "$path" in "$root"/*) rel="${path#"$root"/}"; break ;; esac
+      done
+      [ -n "$rel" ] || return 0
+      case "$rel" in
+        outputs/*|knowledge/*|profile/*|jobs/*|skills/*|memory/*) ;;
+        *) return 0 ;;
+      esac
+      title="$tool $rel"
+      body="$(printf '%s' "$payload" | jq -r '
+        .tool_input as $i
+        | if $i.content then $i.content
+          elif $i.new_string then $i.new_string
+          elif $i.edits then ([$i.edits[]?.new_string // empty] | join("\n"))
+          else "" end')"
+      ;;
+    mcp__quiver-*__save_*|mcp__quiver-*__update_*|mcp__quiver-*__create_*|mcp__quiver-*__propose_*|mcp__quiver-*__log_*|mcp__quiver-*__add_*)
+      local server name label
+      server="${tool#mcp__}"; server="${server%%__*}"
+      name="${tool##*__}"
+      label="$(printf '%s' "$payload" | jq -r '.tool_input | (.title // .name // .field // .artifact_id // .id // "") | tostring' | head -n 1 | cut -c1-120)"
+      title="$server $name${label:+: $label}"
+      body="$(printf '%s' "$payload" | jq -r '.tool_input | (.content // .body // .description // .summary // .value // (. | tostring)) | tostring')"
+      ;;
+    Bash)
+      cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')"
+      if [[ "$cmd" =~ ^[[:space:]]*(\./)?system/store[[:space:]]+(save-report|add-task)[[:space:]]+([a-z0-9-]+) ]]; then
+        title="store ${BASH_REMATCH[2]} ${BASH_REMATCH[3]}"
+        body="$cmd"
+      else
+        return 0
+      fi
+      ;;
+    *) return 0 ;;
+  esac
+
+  title="$(printf '%s' "$title" | tr '\n' ' ' | gtm_redact | head -n 1)"
+  # Redact the whole text first, then cut, so a key is never shortened past its pattern.
+  body="$(printf '%s' "$body" | gtm_redact)"
+  body="${body:0:500}"
+
+  local args=(add --kind change --source hook --title "$title" --body "$body")
+  [ -n "$session" ] && args+=(--session "$session")
+  "$SYS/memory" "${args[@]}" >/dev/null
+}
+
+log="$(gtm_state 2>/dev/null)/logs"
+mkdir -p "$log" 2>/dev/null && log="$log/hooks.log" || log=/dev/null
+main 2>>"$log" || true
+exit 0

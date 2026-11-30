@@ -21,7 +21,10 @@ context proposal in weekly mode (a Decision line in files mode, propose_context_
 Never post, publish, send, or contact anyone. \
 Finish by printing the Decisions block (exact pipe format) as the last thing, or the one-line silent output."
 
-ALLOWED_TOOLS=("Skill" "Read" "Glob" "Grep"
+# Reads stay inside the repo: skills, this job, the profile, knowledge (competitor-watch changes and
+# snapshots), outputs (prior reports), and memory.
+ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/rival-intel/**)" "Read(profile/**)"
+  "Read(knowledge/**)" "Read(outputs/**)" "Read(memory/**)" "Glob(./**)" "Grep(./**)"
   "Bash(date *)" "Bash(system/store *)" "Bash(system/memory seen *)" "Bash(system/memory mark-seen *)"
   "WebSearch" "WebFetch")
 

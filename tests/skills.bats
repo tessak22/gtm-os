@@ -9,7 +9,7 @@ setup() {
 }
 
 # Skills written with this test. Path checks cover these files.
-MY_SKILLS="job-conventions morning setup kb-health state-of-work add-a-job"
+MY_SKILLS="job-conventions morning setup kb-health knowledge state-of-work add-a-job"
 
 # Paths other parts of the build create. Treated as existing even before they land.
 # Shell glob patterns, matched against the path with any trailing slash removed.
@@ -32,8 +32,8 @@ jobs
 jobs/*
 memory
 memory/MEMORY.md
-voices
-voices/*
+profile/voices
+profile/voices/*
 skills/review
 skills/review/SKILL.md
 knowledge/competitors
@@ -95,7 +95,7 @@ is_planned() {
       [ -n "$word" ] || continue
       case "$word" in
         AGENTS.md|CLAUDE.md|os.conf) ;;
-        profile/*|jobs/*|skills/*|voices/*|memory/*|knowledge/*|system/*|docs/*|tests/*) ;;
+        profile/*|jobs/*|skills/*|memory/*|knowledge/*|system/*|docs/*|tests/*) ;;
         *) continue ;;
       esac
       # Placeholders and globs are patterns, not paths.

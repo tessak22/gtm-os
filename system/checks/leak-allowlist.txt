@@ -8,3 +8,9 @@ tests/leak-scan.bats	/Users/someone
 tests/leak-scan.bats	realco.io
 tests/fixtures/decisions/email.md	fake-domain.test
 tests/fixtures/decisions/api-key.md	sk-FAKEFAKEFAKE
+docs/my-setup.md	Mozilla
+docs/my-setup.md	Tabstack
+docs/my-setup.md	Ichabod
+docs/my-setup.md	Firefox for Agents
+tests/checks.bats	/Users/someone
+tests/checks.bats	/home/someone

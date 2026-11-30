@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Stop and SessionEnd hook: save a short summary of the session as a "session-summary"
+# observation (worked on, decided, left open), written by a cheaper model.
+#
+# When it runs:
+#   Stop        only if the session has new observations since its last summary, and its
+#               last summary is older than SUMMARY_EVERY_MIN minutes (os.conf, default 30)
+#   SessionEnd  if there are new observations, or if the session never got a summary and
+#               has a real conversation (6+ messages)
+# A lock per session (state/hooks/summary/<session>.lock) keeps Stop and SessionEnd from
+# both running it. A newer summary of the same session supersedes the older one.
+#
+# The model call runs detached in the background: $(HARNESS_BIN) -p --model $(SUMMARY_MODEL),
+# with GTM_HOOK_CHILD=1 so the child session's own hooks do nothing. GTM_HOOK_SYNC=1 runs
+# it in the foreground (tests). Always exits 0.
+[ -n "${GTM_HOOK_CHILD:-}" ] && exit 0
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SYS="$(cd "$HERE/.." && pwd)"
+SELF="$HERE/$(basename "${BASH_SOURCE[0]}")"
+. "$SYS/lib/config.sh" 2>/dev/null || exit 0
+. "$SYS/lib/redact.sh" 2>/dev/null || exit 0
+
+TAIL_LINES=200
+MAX_INPUT_CHARS=40000
+STALE_LOCK_MIN=15
+
+DIR=""
+LOG=/dev/null
+
+# Highest observation id for the session, not counting its own summaries. Empty if none.
+latest_obs_id() {
+  "$SYS/memory" recent --limit 500 2>/dev/null |
+    jq -r --arg s "$1" 'select(.session_id == $s and .kind != "session-summary") | .id' 2>/dev/null |
+    sort -n | tail -n 1
+}
+
+# Text of the last TAIL_LINES transcript entries, "User:" and "Assistant:" lines only.
+transcript_text() {
+  [ -f "$1" ] || return 0
+  tail -n "$TAIL_LINES" "$1" | jq -rR '
+    fromjson? // empty
+    | select(.type == "user" or .type == "assistant")
+    | (.message.content // "") as $c
+    | (if ($c | type) == "string" then $c
+       else ([$c[]? | select(.type == "text") | .text] | join("\n")) end) as $t
+    | select(($t | length) > 0)
+    | (if .type == "user" then "User: " else "Assistant: " end) + $t' 2>/dev/null
+}
+
+PROMPT='Summarize this Claude Code session for the person'"'"'s memory, under 120 words, plain text, no preamble.
+Use exactly three short lines:
+Worked on: ...
+Decided: ...
+Left open: ...
+Write "none" where nothing applies. Never include keys, tokens, passwords, or email addresses.
+The session transcript tail is on stdin.'
+
+# Background worker: worker <session> <transcript> <latest_obs_id>
+worker() {
+  local sid="$1" transcript="$2" obs="$3" text bin model timeout out cpid i prev="" id
+  # Expanded now: the locals are gone by the time the EXIT trap runs.
+  # shellcheck disable=SC2064
+  trap "rmdir $(printf '%q' "$DIR/$sid.lock") 2>/dev/null" EXIT
+  text="$(transcript_text "$transcript" | gtm_redact)"
+  [ -n "$text" ] || return 0
+  if [ "${#text}" -gt "$MAX_INPUT_CHARS" ]; then text="${text: -$MAX_INPUT_CHARS}"; fi
+  bin="$(gtm_conf HARNESS_BIN claude)"
+  model="$(gtm_conf SUMMARY_MODEL haiku)"
+  timeout="$(gtm_conf SUMMARY_TIMEOUT 180)"
+  out="$(mktemp)" || return 0
+  printf '%s\n' "$text" | GTM_HOOK_CHILD=1 "$bin" -p --model "$model" "$PROMPT" > "$out" 2>>"$LOG" &
+  cpid=$!
+  i=0
+  while kill -0 "$cpid" 2>/dev/null; do
+    if [ "$i" -ge "$((timeout * 10))" ]; then
+      kill "$cpid" 2>/dev/null
+      echo "session-summary: $bin timed out after ${timeout}s" >&2
+      break
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  wait "$cpid" 2>/dev/null || { rm -f "$out"; return 0; }
+  text="$(gtm_redact < "$out" | head -c 1200)"
+  rm -f "$out"
+  [ -n "$(printf '%s' "$text" | tr -d '[:space:]')" ] || return 0
+
+  [ -f "$DIR/$sid.last" ] && read -r _ prev _ < "$DIR/$sid.last"
+  local args=(add --kind session-summary --source hook --session "$sid"
+    --title "Session summary $(date +%F)" --body "$text")
+  [[ "${prev:-}" =~ ^[0-9]+$ ]] && args+=(--supersedes "$prev")
+  id="$("$SYS/memory" "${args[@]}")" || return 0
+  printf '%s %s %s\n' "${obs:-0}" "$id" "$(date +%s)" > "$DIR/$sid.last"
+}
+
+main() {
+  gtm_load_conf 2>/dev/null || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  [ "$(gtm_conf MEMORY_BACKEND sqlite)" != none ] || return 0
+
+  local payload sid event transcript obs last_obs=0 last_id="" last_ts=0 every now msgs
+  payload="$(head -c 200000)"
+  sid="$(printf '%s' "$payload" | jq -r '.session_id // empty' 2>/dev/null)"
+  event="$(printf '%s' "$payload" | jq -r '.hook_event_name // empty' 2>/dev/null)"
+  transcript="$(printf '%s' "$payload" | jq -r '.transcript_path // empty' 2>/dev/null)"
+  [[ "$sid" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
+
+  obs="$(latest_obs_id "$sid")"
+  if [ -f "$DIR/$sid.last" ]; then
+    read -r last_obs last_id last_ts < "$DIR/$sid.last"
+  fi
+  [[ "$last_obs" =~ ^[0-9]+$ ]] || last_obs=0
+  [[ "$last_ts" =~ ^[0-9]+$ ]] || last_ts=0
+
+  if [ -n "$obs" ] && [ "$obs" -gt "$last_obs" ]; then
+    if [ "$event" != SessionEnd ] && [ -n "$last_id" ]; then
+      every="$(gtm_conf SUMMARY_EVERY_MIN 30)"
+      [[ "$every" =~ ^[0-9]+$ ]] || every=30
+      now="$(date +%s)"
+      [ $((now - last_ts)) -ge $((every * 60)) ] || return 0
+    fi
+  elif [ "$event" = SessionEnd ] && [ -z "$last_id" ]; then
+    msgs="$(transcript_text "$transcript" | grep -cE '^(User|Assistant): ')"
+    [ "${msgs:-0}" -ge 6 ] || return 0
+  else
+    return 0
+  fi
+
+  # Take the lock; a lock older than STALE_LOCK_MIN minutes belongs to a crashed run.
+  if ! mkdir "$DIR/$sid.lock" 2>/dev/null; then
+    if [ -n "$(find "$DIR/$sid.lock" -maxdepth 0 -mmin +"$STALE_LOCK_MIN" 2>/dev/null)" ]; then
+      rmdir "$DIR/$sid.lock" 2>/dev/null
+      mkdir "$DIR/$sid.lock" 2>/dev/null || return 0
+    else
+      return 0
+    fi
+  fi
+
+  if [ -n "${GTM_HOOK_SYNC:-}" ]; then
+    worker "$sid" "$transcript" "$obs"
+  else
+    # Own process group (set -m) and nohup, so the summary outlives the hook process.
+    set -m
+    nohup "$SELF" --worker "$sid" "$transcript" "$obs" </dev/null >/dev/null 2>>"$LOG" &
+    set +m
+  fi
+}
+
+setup_dirs() {
+  local s
+  s="$(gtm_state 2>/dev/null)" || return 1
+  DIR="$s/hooks/summary"
+  mkdir -p "$DIR" "$s/logs" 2>/dev/null || return 1
+  LOG="$s/logs/hooks.log"
+}
+
+if [ "${1:-}" = --worker ]; then
+  shift
+  setup_dirs || exit 0
+  gtm_load_conf 2>/dev/null || { rmdir "$DIR/${1:-none}.lock" 2>/dev/null; exit 0; }
+  worker "$@" 2>>"$LOG" || true
+  exit 0
+fi
+
+setup_dirs || exit 0
+main 2>>"$LOG" || true
+exit 0

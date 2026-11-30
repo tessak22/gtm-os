@@ -55,7 +55,9 @@ Analytics connectors are reads only. Your only write is saving this report throu
 a rerun replaces it). Edit no other files. Never post, publish, send, or merge. \
 Finish by printing the Decisions block (exact pipe format) as the last thing."
 
-  ALLOWED_TOOLS=("Skill" "Read" "Glob" "Grep" "Bash(date *)" "Bash(system/store *)")
+  # Reads stay inside the repo: skills, this job, the profile, knowledge, outputs (weekly reports), and memory.
+  ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/leadership-report/**)" "Read(profile/**)" "Read(knowledge/**)" "Read(outputs/**)"
+    "Read(memory/**)" "Glob(./**)" "Grep(./**)" "Bash(date *)" "Bash(system/store *)")
   # Optional read-only connectors the person lists in os.conf.
   for _lr_t in ${TOOLS_leadership_report:-}; do ALLOWED_TOOLS+=("$_lr_t"); done
   unset _lr_t

@@ -19,6 +19,13 @@ setup() {
   [[ "$output" == *"os.conf"* ]]
 }
 
+@test "rejects reserved product name voices" {
+  set_conf PRODUCTS "voices"
+  run gtm_load_conf
+  [ "$status" -eq 2 ]
+  [[ "$output" == *reserved* ]]
+}
+
 @test "product var with hyphen" {
   set_conf PRODUCTS "acme acme-cloud"
   set_conf QUIVER_URL_acme_cloud "https://x"

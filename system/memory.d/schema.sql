@@ -62,7 +62,22 @@ CREATE TABLE IF NOT EXISTS runs (
   model          TEXT,
   job_hash       TEXT,
   decision_count INTEGER,
-  log_path       TEXT
+  log_path       TEXT,
+  -- Run metrics (system/runs). Null when unknown: no session, or output that was not a stream.
+  -- Older databases get these columns from the migration in sqlite.sh.
+  duration_ms        INTEGER,
+  cost_usd           REAL,
+  num_turns          INTEGER,
+  input_tokens       INTEGER,
+  output_tokens      INTEGER,
+  cache_read_tokens  INTEGER,
+  cache_write_tokens INTEGER,
+  tool_calls         TEXT,    -- JSON object: calls per tool name
+  checks_failed      INTEGER,
+  trace_path         TEXT,
+  harness_version    TEXT,
+  shared_hash        TEXT,
+  prompt_bytes       INTEGER
 );
 
 -- Morning queue decisions, one row per (date, number).
@@ -81,6 +96,32 @@ CREATE TABLE IF NOT EXISTS decisions (
   UNIQUE (date, number)
 );
 
-PRAGMA user_version = 1;
+-- Older versions of an observation, written by `system/memory update`. The observation keeps
+-- its id and holds the current version; each row here is a version it replaced, with the
+-- time it stopped being current and the reason it changed. Not searched.
+CREATE TABLE IF NOT EXISTS observation_history (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  observation_id INTEGER NOT NULL REFERENCES observations(id),
+  title          TEXT    NOT NULL,
+  body           TEXT,
+  tags           TEXT,
+  trust          TEXT,
+  replaced_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  reason         TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS observation_history_obs ON observation_history(observation_id, id);
+
+-- Tombstones from `system/memory forget`. A forgotten observation stays in observations but is
+-- left out of search, recent, and recall. hard = 1: the observation, its history, and its
+-- full-text entry were deleted; only this row (no content) remains. No foreign key, so the
+-- tombstone outlives a hard delete.
+CREATE TABLE IF NOT EXISTS forgotten (
+  observation_id INTEGER PRIMARY KEY,
+  forgotten_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  reason         TEXT,
+  hard           INTEGER NOT NULL DEFAULT 0
+);
+
+PRAGMA user_version = 2;
 
 COMMIT;

@@ -22,6 +22,20 @@ qv_base() { # workspace base URL without a trailing slash
 
 qv_unreachable() { echo "Quiver unreachable: $1" >&2; exit 3; }
 
+# qv_bug <tool> <args-json> <message> [response]: Quiver answered, but not as expected. Drafts a
+# section in knowledge/quiver-feedback.md (system/quiver-feedback draft redacts it, dedupes it,
+# and follows QUIVER_FEEDBACK), then exits 3 like any other Quiver failure. Auth and network
+# errors never come here: they already print a fix.
+qv_bug() {
+  "$ROOT/system/quiver-feedback" draft --tool "$1" --request "$2" --error "$3" --response "${4:-$3}" \
+    </dev/null >/dev/null 2>&1 || true
+  qv_unreachable "$3"
+}
+
+qv_auth_error() { # exit 0 when a server message is about the token or access
+  printf '%s' "$1" | grep -qiE 'unauthori[sz]ed|forbidden|authenticat|invalid (api )?key|token|permission|access denied|401|403'
+}
+
 # qv_call <product> <tool> [json-args] -> prints the tool's text result. Exits 3 on failure.
 qv_call() {
   local p="$1" tool="$2" args="${3:-}" base token tmp out rc text err
@@ -56,12 +70,17 @@ qv_call() {
   if printf '%s\n' "$out" | grep -q '^data: '; then
     out="$(printf '%s\n' "$out" | sed -n 's/^data: //p' | tail -n 1)"
   fi
-  printf '%s' "$out" | jq -e . >/dev/null 2>&1 || qv_unreachable "unreadable response from $base"
+  printf '%s' "$out" | jq -e . >/dev/null 2>&1 \
+    || qv_bug "$tool" "$args" "unreadable response from $base" "$(printf '%s' "$out" | head -c 500)"
   err="$(printf '%s' "$out" | jq -r '.error.message // empty')"
-  [ -z "$err" ] || qv_unreachable "$err"
+  if [ -n "$err" ]; then
+    qv_auth_error "$err" && qv_unreachable "$err"
+    qv_bug "$tool" "$args" "$err" "$(printf '%s' "$out" | jq -c '.error' 2>/dev/null)"
+  fi
   text="$(printf '%s' "$out" | jq -r '[.result.content[]? | select(.type == "text") | .text] | join("\n")')"
   if [ "$(printf '%s' "$out" | jq -r '.result.isError // false')" = true ]; then
-    qv_unreachable "$tool failed: $(printf '%s' "$text" | head -c 200)"
+    qv_auth_error "$text" && qv_unreachable "$tool failed: $(printf '%s' "$text" | head -c 200)"
+    qv_bug "$tool" "$args" "$tool failed: $(printf '%s' "$text" | head -c 200)" "$(printf '%s' "$text" | head -c 500)"
   fi
   printf '%s' "$text"
 }
@@ -103,7 +122,7 @@ qv_list_reports() { # qv_list_reports <product> <job> -> JSON array of matching 
     (if type == "array" then . else (.artifacts // .items // []) end)
     | map(select((.title // "") | startswith($pre)))
     | sort_by(.created_at // .createdAt // .title) | reverse' 2>/dev/null \
-    || qv_unreachable "list_artifacts returned an unexpected shape"
+    || qv_bug list_artifacts '{"limit":100}' "list_artifacts returned an unexpected shape" "$(printf '%s' "$list" | head -c 500)"
 }
 
 qv_id_from() { # pull an id from a tool result (JSON or text)
@@ -126,7 +145,8 @@ quiver_save_report() {
       '{title:$t, type:"other", content:$c, skill_used:$j}')"
     out="$(qv_call "$p" save_artifact "$args")" || exit 3
     id="$(qv_id_from "$out")"
-    [ -n "$id" ] || qv_unreachable "save_artifact did not return an artifact id"
+    [ -n "$id" ] || qv_bug save_artifact "$(jq -cn --arg t "$title" --arg j "$job" '{title:$t, type:"other", content:"(report text)", skill_used:$j}')" \
+      "save_artifact did not return an artifact id" "$(printf '%s' "$out" | head -c 500)"
   fi
   echo "$(qv_base "$p")/artifacts/$id"
 }
@@ -151,5 +171,5 @@ quiver_tasks() {
   printf '%s' "$list" | jq -r '
     (if type == "array" then . else (.tasks // .items // []) end)[]
     | (.title // "untitled") + (if ((.due_date // .dueDate // "") | length) > 0 then " (due \((.due_date // .dueDate)[:10]))" else "" end)' 2>/dev/null \
-    || qv_unreachable "list_tasks returned an unexpected shape"
+    || qv_bug list_tasks '{}' "list_tasks returned an unexpected shape" "$(printf '%s' "$list" | head -c 500)"
 }

@@ -7,7 +7,7 @@ description: "Weekly knowledge health check: files knowledge/inbox items, flags 
 
 Keeps the knowledge base, memory, and operating rules clean and current. **Propose, don't apply.** A scheduled run saves one report and edits only `knowledge/friction.md` (a log). Every other change waits for the person's yes in `/morning`. In an interactive session, apply only the numbered fixes the person approves.
 
-Load `job-conventions` first. Its store, voice, and Decisions rules apply.
+Load `job-conventions` first. Its store, voice, and Decisions rules apply. The `knowledge` skill holds the rules this check enforces: its `map.md` says where each fact belongs, and `intake.md` says how index lines are written.
 
 ## Which checks run for which product
 
@@ -20,7 +20,7 @@ Read all of these before judging anything:
 | Home | How to read it |
 |---|---|
 | Operating rules | `AGENTS.md`, `CLAUDE.md` |
-| Memory | `memory/MEMORY.md` and every `memory/*.md` file |
+| Memory | `memory/MEMORY.md`, every `memory/*.md` file, and `system/memory prefs-check` |
 | Knowledge base | `knowledge/index.md`, `knowledge/friction.md`, every note under `knowledge/` (front matter: `source`, `date`, `trust`, `review_by`), and `knowledge/decisions/` |
 | Inbox | Every file in `knowledge/inbox/`; with Quiver, also unreviewed research entries (`list_research_entries`) |
 | Product context | `system/store context <product>` (step 0 of `job-conventions`) |
@@ -33,7 +33,8 @@ Read all of these before judging anything:
 3. **Contradictions.** A note, memory, or index line that states something different from the product context, or from another note. Quote both lines briefly and say which source is newer or more trusted (`verified` over `reported` over `guess`). The product context wins unless the note is newer and `verified`; then propose a context change instead.
 4. **Repeated failures.** A job that failed, or failed the same output check, in two or more runs in the last 14 days. Append one entry per pattern to `knowledge/friction.md` (format in that file), unless an entry for the same pattern is already there; then add the new dates to it. Propose the fix as a decision.
 5. **`AGENTS.md` size.** `wc -c AGENTS.md` must stay under 8,000 bytes. If it is over, propose what to move into `docs/`.
-6. **Memory.** Lines in `memory/MEMORY.md` pointing at missing files, memory files missing from the index, two notes that say different things about the same preference (propose one merged note), and notes that hold business facts instead of preferences (propose moving them to `knowledge/`).
+6. **Notes index.** From the `system/kb check` facts: notes with no line in the Notes section of `knowledge/index.md` (NO LINE), lines whose note is gone (LINE POINTS AT MISSING), and lines with no description (EMPTY LINE). For each missing line, read the note and propose the line: what the note is about, in the words someone would ask with, naming the topic and leaving out exact values (numbers, prices, dates, names of products the note decides on). Also read the existing lines against their notes and propose a rewrite for any line that no longer matches what the note covers, or that holds an exact value. Batch all index fixes into one decision.
+7. **Memory.** Start from `system/memory prefs-check`: index lines pointing at missing files (INDEX POINTS AT MISSING), notes missing from the index (NOT IN INDEX), notes waiting on a confirmation (TENTATIVE: propose the one question to ask), and likely duplicates (LIKELY DUPLICATE: read both; if they cover the same preference, propose one merged note that keeps the newer statement and a `- Changed YYYY-MM-DD: was ...` line). Then, by reading: two notes that say different things about the same preference, and notes that hold business facts instead of preferences (propose moving them to `knowledge/`).
 
 Facts only. No framing. Never phrase a finding as something the person missed.
 
@@ -63,9 +64,10 @@ End the report and the session output with a Decisions block in the `job-convent
 
 When the person approves fixes by number:
 
-- **Inbox item:** write the note (with all four front matter fields) or the `knowledge/index.md` pointer, then delete the inbox file. With Quiver, mark the research entry reviewed.
+- **Inbox item:** write the note (with all four front matter fields) and its line in the Notes section of `knowledge/index.md`, or just a pointer line, then delete the inbox file. With Quiver, mark the research entry reviewed.
 - **Note past review:** check it against the named source, then update the note and its `review_by` date, or delete it.
 - **Contradiction:** edit the note; for a context change, files mode edits `profile/<product>/<file>.md` with the exact approved text, Quiver mode uses `propose_context_update`. Never `apply_context_update`.
+- **Notes index:** add, rewrite, or remove the lines in the Notes section of `knowledge/index.md` exactly as approved.
 - **Memory:** edit, merge, or delete the memory file and update `memory/MEMORY.md` in the same change.
 - **`AGENTS.md`, a job, or a skill:** make the edit, then run `system/review`. Keep it only when the review is clean; otherwise undo it and report the finding.
 

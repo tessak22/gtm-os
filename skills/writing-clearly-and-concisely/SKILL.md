@@ -7,7 +7,7 @@ description: "Tighten prose with the rules from William Strunk Jr.'s The Element
 
 Apply Strunk's rules to prose paragraphs. The goal is plain, specific sentences where every word earns its place. The rules below are summarized in this skill's own words; the original 1918 text is public domain (Project Gutenberg, https://www.gutenberg.org/ebooks/37134). If you saved the full text as `elements-of-style.md` next to this file (see `skills/THIRD-PARTY.md`), consult its Section V for word-usage edge cases.
 
-Voice comes first: when a rule here conflicts with the author's profile in `voices/` (for example, the author uses deliberate fragments for emphasis), the profile wins for that pattern. Words to avoid come from the product context (`system/store context <product>`).
+Voice comes first: when a rule here conflicts with the author's profile in `profile/voices/` (for example, the author uses deliberate fragments for emphasis), the profile wins for that pattern. Words to avoid come from the product context (`system/store context <product>`).
 
 ## When to use
 

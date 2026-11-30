@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# Knowledge base mechanics. Judgment lives in skills/knowledge/; this script does the parts
+# that have one right answer.
+#
+# Usage:
+#   system/kb check              front matter, review dates, notes index, and links. Exit 1 on problems.
+#   system/kb new <path> --about "<what it is about>" --source "<where from>" [--trust verified|reported|guess] [--review-days N]
+#                                create knowledge/<path>.md with front matter and add its index line
+#   system/kb list               the notes index lines
+#   system/kb due [--days N]     notes whose review_by date falls within N days (default 0: already past)
+#
+# Run from anywhere; paths are relative to the repo root. Bash 3.2 compatible.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/config.sh
+. "$HERE/lib/config.sh"
+ROOT="$(gtm_root)"
+KB="$ROOT/knowledge"
+INDEX="$KB/index.md"
+FIELDS="source date trust review_by"
+
+die() { echo "kb: $*" >&2; exit 2; }
+today() { date +%F; }
+
+# add_days DATE N -> DATE + N days (BSD or GNU date).
+add_days() {
+  date -j -v+"$2"d -f %Y-%m-%d "$1" +%F 2>/dev/null || date -d "$1 +$2 days" +%F 2>/dev/null
+}
+
+# front FILE KEY -> value of KEY in FILE's front matter, or empty.
+front() {
+  awk -v key="$2" '
+    NR == 1 && $0 != "---" { exit }
+    NR > 1 && $0 == "---" { exit }
+    NR > 1 && index($0, key ":") == 1 { v = substr($0, length(key) + 2); gsub(/^[ \t"\047]+|[ \t"\047]+$/, "", v); print v; exit }
+  ' "$1"
+}
+
+# Every note: .md under knowledge/, except the inbox and the index.
+notes() {
+  [ -d "$KB" ] || return 0
+  (cd "$KB" && find . -type f -name '*.md' ! -path './inbox/*' ! -name 'index.md' | sed 's#^\./##' | sort)
+}
+
+# Lines of the Notes section of index.md: "<path><TAB><description>".
+# shellcheck disable=SC2016  # backticks are literal markdown
+index_lines() {
+  [ -f "$INDEX" ] || return 0
+  awk '/^## /{ on = ($0 ~ /^## Notes[ \t]*$/); next }
+       on && /^- `[^`]+`:/ {
+         line = $0; sub(/^- `/, "", line); path = line; sub(/`:.*/, "", path)
+         desc = line; sub(/^[^`]*`:[ \t]*/, "", desc); print path "\t" desc
+       }' "$INDEX"
+}
+
+cmd_check() {
+  local f rel v missing due problems=0 listed link target t
+  t="$(today)"
+  [ -f "$INDEX" ] || { echo "MISSING knowledge/index.md"; return 1; }
+
+  echo "Front matter and review dates:"
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    f="$KB/$rel"
+    missing=""
+    for v in $FIELDS; do [ -n "$(front "$f" "$v")" ] || missing="$missing $v"; done
+    if [ -n "$missing" ]; then echo "  FRONT MATTER $rel missing:$missing"; problems=1; fi
+    v="$(front "$f" trust)"
+    case "$v" in ''|verified|reported|guess) ;; *) echo "  BAD TRUST $rel: $v (use verified, reported, or guess)"; problems=1 ;; esac
+    due="$(front "$f" review_by)"
+    if [ -n "$due" ] && [[ "$due" < "$t" ]]; then echo "  PAST $rel (review_by $due)"; problems=1; fi
+  done < <(notes)
+  [ "$problems" = 1 ] || echo "  ok"
+
+  echo "Notes index:"
+  local ip=0
+  listed="$(index_lines | cut -f1)"
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    case "$rel" in friction.md|decisions/*) continue ;; esac
+    printf '%s\n' "$listed" | grep -qxF "$rel" || { echo "  NO LINE $rel"; ip=1; }
+  done < <(notes)
+  while IFS=$'\t' read -r rel v; do
+    [ -n "$rel" ] || continue
+    [ -f "$KB/$rel" ] || { echo "  LINE POINTS AT MISSING $rel"; ip=1; }
+    [ -n "$v" ] || { echo "  EMPTY LINE $rel"; ip=1; }
+  done < <(index_lines)
+  if [ "$ip" = 1 ]; then problems=1; else echo "  every note has a line"; fi
+
+  echo "Links between notes:"
+  local lp=0
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    f="$KB/$rel"
+    while IFS= read -r link; do
+      target="${link%%#*}"
+      [ -n "$target" ] || continue
+      case "$target" in http://*|https://*|mailto:*|/*) continue ;; esac
+      [ -e "$(dirname "$f")/$target" ] || { echo "  BROKEN LINK $rel -> $target"; lp=1; }
+    done < <(grep -oE '\]\([^) ]+\)' "$f" 2>/dev/null | sed -E 's/^\]\(//; s/\)$//')
+  done < <(notes; echo index.md)
+  if [ "$lp" = 1 ]; then problems=1; else echo "  ok"; fi
+
+  return "$problems"
+}
+
+cmd_new() {
+  local path="${1:-}" about="" source="" trust="reported" days=180 file d
+  [ -n "$path" ] || die "usage: system/kb new <path> --about \"...\" --source \"...\""
+  shift
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --about) about="${2:-}"; shift 2 ;;
+      --source) source="${2:-}"; shift 2 ;;
+      --trust) trust="${2:-}"; shift 2 ;;
+      --review-days) days="${2:-}"; shift 2 ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  path="${path%.md}"
+  [[ "$path" =~ ^[a-z0-9][a-z0-9/-]*$ ]] || die "path '$path' must use lowercase letters, numbers, hyphens, and /"
+  case "$path" in inbox/*|index|friction) die "'$path' is reserved" ;; esac
+  [ -n "$about" ] || die "--about is required: what the note is about, in the words someone would ask with"
+  [ -n "$source" ] || die "--source is required: a link, a meeting, or a person's role"
+  case "$trust" in verified|reported|guess) ;; *) die "--trust must be verified, reported, or guess" ;; esac
+  [[ "$days" =~ ^[0-9]+$ ]] || die "--review-days must be a number"
+  case "$about$source" in *$'\n'*) die "--about and --source must be one line" ;; esac
+  file="$KB/$path.md"
+  [ -e "$file" ] && die "knowledge/$path.md already exists"
+  mkdir -p "$(dirname "$file")"
+  d="$(today)"
+  printf -- '---\nsource: %s\ndate: %s\ntrust: %s\nreview_by: %s\n---\n\n# %s\n\n' \
+    "$source" "$d" "$trust" "$(add_days "$d" "$days")" "$about" > "$file"
+  case "$path" in
+    decisions/*) ;;
+    *) add_line "$path.md" "$about" ;;
+  esac
+  echo "knowledge/$path.md"
+}
+
+# add_line PATH DESC: insert "- `PATH`: DESC" after the last list line of the Notes section
+# (or after the section heading when it has no lines yet).
+# shellcheck disable=SC2016  # backticks are literal markdown
+add_line() {
+  local at tmp
+  [ -f "$INDEX" ] || die "knowledge/index.md not found"
+  at="$(awk '/^## /{ if (on) exit; on = ($0 ~ /^## Notes[ \t]*$/); if (on) n = NR; next }
+             on && /^- `/ { n = NR } END { print n + 0 }' "$INDEX")"
+  [ "$at" -gt 0 ] || die "knowledge/index.md has no '## Notes' section"
+  tmp="$(mktemp)"
+  awk -v at="$at" -v line="- \`$1\`: $2" '{ print } NR == at { print line }' "$INDEX" > "$tmp" && cat "$tmp" > "$INDEX"
+  rm -f "$tmp"
+}
+
+cmd_list() { index_lines | awk -F'\t' '{ print $1 ": " $2 }'; }
+
+cmd_due() {
+  local days=0 limit rel due
+  [ "${1:-}" = "--days" ] && days="${2:-0}"
+  [[ "$days" =~ ^[0-9]+$ ]] || die "--days must be a number"
+  limit="$(add_days "$(today)" "$days")"
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    due="$(front "$KB/$rel" review_by)"
+    [ -n "$due" ] && { [[ "$due" < "$limit" ]] || [ "$due" = "$limit" ]; } && echo "$due $rel"
+  done < <(notes) | sort
+}
+
+case "${1:-}" in
+  check) shift; cmd_check "$@" ;;
+  new) shift; cmd_new "$@" ;;
+  list) shift; cmd_list ;;
+  due) shift; cmd_due "$@" ;;
+  ''|-h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command: $1 (try: check, new, list, due)" ;;
+esac

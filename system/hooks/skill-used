@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# PostToolUse hook for the Skill tool: append "<UTC time><TAB><skill name>" to state/skill-usage.tsv.
+# os-health reads it to find skills nobody uses. Never blocks and never prints.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../lib/config.sh
+. "$HERE/lib/config.sh" 2>/dev/null || exit 0
+name="$(jq -r '.tool_input.skill // .tool_input.name // empty' 2>/dev/null | tr -cd 'A-Za-z0-9:_-')"
+[ -n "$name" ] || exit 0
+name="${name##*:}"
+printf '%s\t%s\n' "$(date -u +%FT%TZ)" "$name" >> "$(gtm_state)/skill-usage.tsv" 2>/dev/null
+exit 0

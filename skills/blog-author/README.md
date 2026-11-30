@@ -8,7 +8,7 @@ Takes a seed topic or a formed take to a publish-ready blog draft in a named aut
 - "Draft a post on the migration we just finished"
 - `/blog-author`
 
-It asks for the take or topic, the voice (a file in `voices/`), and what to check technical claims against. It then runs tournaments across the framework pools, drafts in the chosen voice, offers you one chance to add a personal element, runs a nine-criterion quality gate (technical accuracy through `accuracy-review`), and saves the draft through the store (`outputs/drafts/` or hosted Quiver content).
+It asks for the take or topic, the voice (a file in `profile/voices/`), and what to check technical claims against. It then runs tournaments across the framework pools, drafts in the chosen voice, offers you one chance to add a personal element, runs a nine-criterion quality gate (technical accuracy through `accuracy-review`), and saves the draft through the store (`outputs/drafts/` or hosted Quiver content).
 
 ## Files
 
@@ -26,7 +26,7 @@ It asks for the take or topic, the voice (a file in `voices/`), and what to chec
 
 ## What it reads from outside this folder
 
-- `voices/<author>.md`: the author's voice profile (see `voices/README.md`)
+- `profile/voices/<author>.md`: the author's voice profile (see `profile/voices/README.md`)
 - `system/store context <product>`: audience, positioning, product voice, words to use and avoid
 - `knowledge/editorial-principles.md`: your editorial standards
 - `skills/accuracy-review/` and `skills/writing-clearly-and-concisely/`: Stage 6

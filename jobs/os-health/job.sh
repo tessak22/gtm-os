@@ -4,7 +4,8 @@
 # Runs once per week for the first product in PRODUCTS (it checks the whole OS); other products print one line.
 # PRE gathers the facts: system/doctor, failed runs (system/memory recent --kind run, plus failure items in the
 # decision day files), check failures per job week over week, jobs changed since the last os-health run,
-# decision-queue noise per job, and secrets enabled jobs need. The session judges them and proposes fixes.
+# decision-queue noise per job, secrets enabled jobs need, and run cost and duration week over week
+# (system/runs summary). The session judges them and proposes fixes.
 # Two keys: a proposed change to a job or skill lands only after system/review and the checks pass AND the
 # person says yes in /morning. This job never edits jobs, skills, system/, or AGENTS.md itself.
 # Writes: one saved report through the store; state/os-health/job-hashes.tsv (POST, after a successful run).
@@ -36,7 +37,9 @@ apply: your only write is saving this report through the store (a same-day rerun
 skills, system/, AGENTS.md, or os.conf. Never merge, push, post, or send. End with the Decisions block (exact pipe \
 format) as the last thing you print, or no block if nothing merits one."
 
-  ALLOWED_TOOLS=("Skill" "Read" "Glob" "Grep"
+  ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/**)" "Read(state/logs/**)" "Read(state/runs/**)" "Read(state/decisions/**)"
+    "Read(outputs/**)" "Read(memory/**)" "Read(knowledge/**)" "Read(docs/**)" "Glob(./**)" "Grep(./**)"
+    "Bash(system/runs *)" "Bash(system/doctor)"
     "Bash(date *)" "Bash(ls *)" "Bash(wc *)" "Bash(head *)" "Bash(tail *)"
     "Bash(system/store *)" "Bash(system/memory recent *)" "Bash(system/memory search *)")
 
@@ -79,7 +82,67 @@ format) as the last thing you print, or no block if nothing merits one."
     echo
     echo "## 6. Secrets enabled jobs need (NEEDS_SECRETS)"
     oh_secrets
+
+    echo
+    echo "## 7. Run cost, duration, and failures, last 7 days vs the 7 before (system/runs summary --days 7)"
+    if [ -x system/runs ]; then
+      system/runs summary --days 7 2>&1 | head -n 80
+    else
+      echo "system/runs not present."
+    fi
+    echo
+    echo "## 8. Evals (state/evals.jsonl): latest result per job, and the result before its last change (WORSE = more failures after the job changed)"
+    oh_evals
+    echo
+    echo "## 9. Skill use (state/skill-usage.tsv): skills not used in 60 days"
+    oh_skill_use
+    echo
+    echo "## 10. Tool calls per run, average of the last 4 runs per job (REPEATS = the same mechanical calls every run; a script candidate)"
+    oh_tool_repeats
     return 0
+  }
+
+  # oh_evals: per job, the latest gate result and the latest one with a different job hash.
+  oh_evals() {
+    local f="${GTM_STATE_ROOT:-state}/evals.jsonl"
+    if [ ! -s "$f" ]; then echo "  no eval results yet"; return 0; fi
+    jq -rs 'group_by(.job)[] | sort_by(.ts) as $r | ($r | last) as $l
+      | ([$r[] | select(.job_hash != $l.job_hash)] | last) as $p
+      | "  \($l.job): \($l.pass) pass, \($l.fail) fail on \($l.date)"
+        + (if $p then " (before the change: \($p.pass) pass, \($p.fail) fail)" + (if $l.fail > $p.fail then " WORSE" else "" end) else "" end)' "$f" 2>/dev/null \
+      || echo "  state/evals.jsonl could not be read"
+  }
+
+  # oh_skill_use: skills under skills/ with no use in 60 days, once the log covers 30 days.
+  oh_skill_use() {
+    local f="${GTM_STATE_ROOT:-state}/skill-usage.tsv" first cutoff30 cutoff60 d name
+    if [ ! -s "$f" ]; then echo "  no skill use logged yet"; return 0; fi
+    first="$(head -n 1 "$f" | cut -f1 | cut -c1-10)"
+    cutoff30="$(date -j -v-30d -f %Y-%m-%d "$OH_DATE" +%F 2>/dev/null || date -d "$OH_DATE -30 days" +%F)"
+    cutoff60="$(date -j -v-60d -f %Y-%m-%d "$OH_DATE" +%F 2>/dev/null || date -d "$OH_DATE -60 days" +%F)"
+    if [[ "$first" > "$cutoff30" ]]; then echo "  log starts $first; too new to judge (needs 30 days)"; return 0; fi
+    for d in skills/*/; do
+      name="$(basename "$d")"
+      [ -f "$d/SKILL.md" ] || continue
+      awk -F'\t' -v n="$name" -v c="$cutoff60" 'substr($1,1,10) >= c && $2 == n { found = 1 } END { exit !found }' "$f" \
+        || echo "  UNUSED $name"
+    done
+  }
+
+  # oh_tool_repeats: average tool calls by tool over each job's last 4 recorded runs.
+  oh_tool_repeats() {
+    local f out=""
+    for f in "${GTM_STATE_ROOT:-state}"/runs/*/*/runs.jsonl; do
+      [ -f "$f" ] || continue
+      out="$out$(tail -n 4 "$f" | jq -rs '[.[] | select(.tool_calls != null)] as $r | select(($r|length) >= 2)
+        | ($r[0].job + " " + $r[0].product) as $k
+        | [$r[].tool_calls | to_entries[]] | group_by(.key)
+        | map({k: .[0].key, avg: ((map(.value) | add) / ($r|length)), min: (map(.value) | min), n: length})
+        | map(select(.avg >= 1)) | sort_by(-.avg)
+        | "  \($k): " + (map("\(.k) \(.avg | floor)") | join(", "))
+          + (if any(.[]; .n == ($r|length) and .min >= 5 and (.k | test("^(Bash|WebFetch|Read|Grep|Glob)"))) then " REPEATS" else "" end)' 2>/dev/null)"$'\n'
+    done
+    if [ -n "$(printf '%s' "$out" | tr -d '[:space:]')" ]; then printf '%s' "$out" | sed '/^$/d'; else echo "  not enough recorded runs yet"; fi
   }
 
   # oh_day_lines FROM TO: decision lines from day files dated FROM..TO (TO empty = no upper bound), oldest first.

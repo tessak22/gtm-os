@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+# What your scheduled runs did: cost, time, turns, tokens, tool calls, and output checks. Read-only.
+#
+#   system/runs [--json]                          the last 20 runs, newest first
+#   system/runs summary [--days N] [--json]       per job over the last N days (default 7), the N days
+#                                                 before for comparison, total spend, the slowest and the
+#                                                 most expensive runs, and the 30-day spend against
+#                                                 MONTHLY_BUDGET (os.conf) when it is set
+#   system/runs show <job> [product] [--json]     the last run of a job: its record, log, trace, tool calls
+#
+# Reads state/runs/<job>/<product>/runs.jsonl (written by system/run-job), so it works with every
+# MEMORY_BACKEND, including none. Runs recorded before metrics existed show "-" for what they lack.
+# Free text from the records (failure reasons, tool names) passes through system/lib/redact.sh first.
+# Exit 0, 1 when show finds no run, 2 on bad usage.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib/config.sh
+. "$HERE/lib/config.sh"
+gtm_load_conf || exit 2
+# shellcheck source-path=SCRIPTDIR source=lib/redact.sh
+. "$HERE/lib/redact.sh"
+
+usage() { sed -n '4,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+die() { echo "runs: $*" >&2; exit 2; }
+
+command -v jq >/dev/null 2>&1 || die "needs jq on PATH (install it with: brew install jq)"
+
+STATE="$(gtm_state)"
+
+# ---- arguments -------------------------------------------------------------------------------------
+
+CMD="list"; JSON=0; DAYS=7; ARGS=()
+if [ $# -gt 0 ]; then
+  case "$1" in
+    summary|show|list) CMD="$1"; shift ;;
+    -h|--help|help) usage ;;
+    --*) ;;
+    *) usage ;;
+  esac
+fi
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --json) JSON=1 ;;
+    --days) [ $# -ge 2 ] || die "--days needs a number"; DAYS="$2"; shift ;;
+    -h|--help) usage ;;
+    --*) die "unknown option $1" ;;
+    *) ARGS+=("$1") ;;
+  esac
+  shift
+done
+[[ "$DAYS" =~ ^[1-9][0-9]*$ ]] || die "--days must be a whole number of days, 1 or more (got '$DAYS')"
+NARGS=${#ARGS[@]}
+case "$CMD" in
+  list|summary) [ "$NARGS" -eq 0 ] || usage ;;
+  show) [ "$NARGS" -ge 1 ] && [ "$NARGS" -le 2 ] || usage ;;
+esac
+
+# ---- load ------------------------------------------------------------------------------------------
+
+# load_runs: every run record as one JSON array, oldest first, with reasons and tool names redacted.
+load_runs() {
+  local files=() f raw red
+  for f in "$STATE"/runs/*/*/runs.jsonl; do [ -f "$f" ] && files+=("$f"); done
+  if [ "${#files[@]}" -eq 0 ]; then echo '[]'; return 0; fi
+  raw="$(cat "${files[@]}" | jq -R -s -c '[split("\n")[] | fromjson? | select(type == "object" and (.job | type) == "string")]
+    | sort_by(.started_at // "")')" || raw='[]'
+  # One line per record: the reason, then each tool name, joined by the unit separator (never in a token,
+  # so redaction keeps the fields apart). Redacted in one pass, then merged back by line number.
+  red="$(printf '%s' "$raw" | jq -r '.[] | [(.reason // "" | tostring)]
+      + ((.tool_calls // {}) | if type == "object" then keys_unsorted else [] end)
+      | map(gsub("[\n\r\t\u001f]"; " ")) | join("\u001f")' | gtm_redact)"
+  printf '%s' "$raw" | jq -c --arg red "$red" '
+    ($red | split("\n")) as $lines
+    | [to_entries[] | .key as $i | .value as $r
+        | (($lines[$i] // "") | split("\u001f")) as $p
+        | (if ($r.tool_calls | type) == "object" then ($r.tool_calls | to_entries) else [] end) as $tc
+        | if ($p | length) == 1 + ($tc | length) then
+            $r + {reason: $p[0]}
+            + (if ($r.tool_calls | type) == "object"
+               then {tool_calls: (reduce range(0; $tc | length) as $k ({}; .[$p[$k + 1]] += $tc[$k].value))}
+               else {} end)
+          elif ($r.reason // "") == "" then $r
+          else $r + {reason: "[redacted]"} end]'
+}
+
+RUNS="$(load_runs)"
+
+# Shared jq helpers: money, durations, counts, times, and per-job stats. jq code, not shell: single quotes on purpose.
+# shellcheck disable=SC2016
+JQ_LIB='
+def money: if type != "number" then "-" elif . > 0 and . < 0.005 then "<$0.01"
+  else ((. * 100 + 0.5) | floor) as $c | "$\($c / 100 | floor).\($c % 100 | tostring | if length < 2 then "0" + . else . end)" end;
+def two: tostring | if length < 2 then "0" + . else . end;
+def dur: if type != "number" then "-" else (. / 1000 | floor) as $s
+  | if $s < 60 then "\($s)s" elif $s < 3600 then "\($s / 60 | floor)m \($s % 60 | two)s"
+    else "\($s / 3600 | floor)h \(($s % 3600) / 60 | floor | two)m" end end;
+def commas: if type != "number" then "-" else tostring | [explode | reverse | _nwise(3) | reverse | implode] | reverse | join(",") end;
+def when: (.started_at // "") | if length >= 16 then .[0:16] | sub("T"; " ") + "Z" else "-" end;
+def ok: (.exit // 1) == 0;
+def clip($n): if length > $n then .[0:$n - 3] + "..." else . end;
+def result: if ok then "ok" + (if (.checks_failed // 0) > 0 then ", \(.checks_failed) check(s) failed" else "" end)
+  else "failed" + (if (.reason // "") != "" then ": \(.reason | clip(40))" else " (exit \(.exit))" end) end;
+def nums(f): [.[] | f | select(type == "number")];
+def avg: if length == 0 then null else add / length end;
+def stats: {runs: length, failed: (map(select(ok | not)) | length),
+  failure_rate: (if length == 0 then 0 else ((map(select(ok | not)) | length) * 100 / length | floor) end),
+  total_cost_usd: (nums(.cost_usd) | if length == 0 then null else add end),
+  avg_cost_usd: (nums(.cost_usd) | avg), avg_duration_ms: (nums(.duration_ms) | avg | if . == null then null else floor end),
+  checks_failed: (nums(.checks_failed) | add // 0), runs_without_cost: (map(select(.cost_usd | type != "number")) | length)};
+def per_job: group_by(.job) | map({job: .[0].job} + stats);
+def cutoff($days): now - ($days * 86400) | strftime("%Y-%m-%dT%H:%M:%SZ");
+def short: {job, product, started_at, exit, reason, duration_ms, cost_usd, decisions, log, trace};
+'
+
+# table <right-aligned columns>: tab-separated rows on stdin (first row is the header), printed as
+# aligned columns. The argument lists the column numbers to right-align (numbers), like "5 6 7".
+table() {
+  awk -F'\t' -v right=" $1 " '
+    { for (i = 1; i <= NF; i++) { cell[NR, i] = $i; if (length($i) > w[i]) w[i] = length($i) } if (NF > nf) nf = NF; n = NR }
+    END {
+      for (r = 1; r <= n; r++) {
+        line = ""
+        for (i = 1; i <= nf; i++) {
+          fmt = index(right, " " i " ") ? "%" w[i] "s" : "%-" w[i] "s"
+          line = line (i > 1 ? "  " : "") sprintf(fmt, cell[r, i])
+        }
+        sub(/ +$/, "", line); print "  " line
+      }
+    }'
+}
+
+# ---- list ------------------------------------------------------------------------------------------
+
+cmd_list() {
+  if [ "$JSON" = 1 ]; then
+    printf '%s' "$RUNS" | jq '.[-20:] | reverse'
+    return 0
+  fi
+  if [ "$(printf '%s' "$RUNS" | jq 'length')" = 0 ]; then
+    echo "No runs recorded yet. Run a job with system/run-job <job>, or wait for the schedule."
+    return 0
+  fi
+  echo "The last 20 runs, newest first (times in UTC)"
+  echo
+  printf '%s' "$RUNS" | jq -r "$JQ_LIB"'
+    (["When", "Job", "Product", "Result", "Duration", "Cost", "Decisions"] | @tsv),
+    (.[-20:] | reverse[] | [when, .job, (.product // "-"), result, (.duration_ms | dur), (.cost_usd | money),
+      (.decisions // 0 | tostring)] | @tsv)' | table "5 6 7"
+  echo
+  echo "More: system/runs summary (totals per job), system/runs show <job> (one run in detail)."
+}
+
+# ---- summary ---------------------------------------------------------------------------------------
+
+summary_json() {
+  local budget
+  budget="$(gtm_conf MONTHLY_BUDGET "")"
+  [[ "$budget" =~ ^[0-9]+(\.[0-9]+)?$ ]] || budget=""
+  printf '%s' "$RUNS" | jq --argjson days "$DAYS" --arg budget "$budget" "$JQ_LIB"'
+    cutoff($days) as $since | cutoff($days * 2) as $before | cutoff(30) as $month
+    | map(select((.started_at // "") >= $since)) as $cur
+    | map(select((.started_at // "") >= $before and (.started_at // "") < $since)) as $prev
+    | (map(select((.started_at // "") >= $month)) | nums(.cost_usd) | add // 0) as $spend30
+    | {days: $days, since: $since,
+       jobs: ($cur | per_job), total: ($cur | stats),
+       previous: {since: $before, until: $since, jobs: ($prev | per_job), total: ($prev | stats)},
+       slowest: ($cur | map(select(.duration_ms | type == "number")) | sort_by(-.duration_ms) | .[0:3] | map(short)),
+       most_expensive: ($cur | map(select(.cost_usd | type == "number")) | sort_by(-.cost_usd) | .[0:3] | map(short)),
+       monthly: {budget_usd: (if $budget == "" then null else ($budget | tonumber) end), spend_30d_usd: $spend30,
+                 over: ($budget != "" and $spend30 > ($budget | tonumber))}}'
+}
+
+cmd_summary() {
+  local s
+  s="$(summary_json)" || die "could not read the run records"
+  if [ "$JSON" = 1 ]; then printf '%s\n' "$s"; return 0; fi
+  printf '%s' "$s" | jq -r "$JQ_LIB"'
+    "Runs in the last \(.days) day(s), since \(.since[0:16] | sub("T"; " "))Z",
+    "",
+    (if .total.runs == 0 then "  No runs in this window." else empty end)'
+  if [ "$(printf '%s' "$s" | jq '.total.runs')" -gt 0 ]; then
+    printf '%s' "$s" | jq -r "$JQ_LIB"'
+      (["Job", "Runs", "Failed", "Failure rate", "Total cost", "Avg cost", "Avg duration", "Checks failed"] | @tsv),
+      (.jobs[] | [.job, (.runs | tostring), (.failed | tostring), "\(.failure_rate)%", (.total_cost_usd | money),
+        (.avg_cost_usd | money), (.avg_duration_ms | dur), (.checks_failed | tostring)] | @tsv)' | table "2 3 4 5 6 7 8"
+  fi
+  printf '%s' "$s" | jq -r "$JQ_LIB"'
+    def change($a; $b): if ($a | type) != "number" or $a == 0 then "" else
+      (($b // 0) - $a) * 100 / $a | floor | if . > 0 then " (up \(.)%)" elif . < 0 then " (down \(-.)%)" else "" end end;
+    "",
+    "Total spend: \(.total.total_cost_usd | money) over \(.total.runs) run(s), \(.total.failed) failed"
+      + (if .total.runs_without_cost > 0 then " (\(.total.runs_without_cost) run(s) with no cost recorded)" else "" end) + ".",
+    (if .monthly.budget_usd != null then
+      "Monthly budget: \(.monthly.spend_30d_usd | money) spent in the last 30 days of \(.monthly.budget_usd | money)"
+      + (if .monthly.over then ". OVER BUDGET." else "." end) else empty end),
+    "",
+    "Compared with the \(.days) day(s) before:",
+    (if .previous.total.runs == 0 then "  No runs in the \(.days) day(s) before."
+     else
+       "  Total: cost \(.previous.total.total_cost_usd | money) -> \(.total.total_cost_usd | money)\(change(.previous.total.total_cost_usd; .total.total_cost_usd)), failure rate \(.previous.total.failure_rate)% -> \(.total.failure_rate)%",
+       (. as $s | ([.jobs[].job] + [.previous.jobs[].job] | unique)[] as $j
+        | ($s.jobs | map(select(.job == $j)) | .[0] // {runs: 0, failure_rate: 0, total_cost_usd: null}) as $c
+        | ($s.previous.jobs | map(select(.job == $j)) | .[0] // {runs: 0, failure_rate: 0, total_cost_usd: null}) as $p
+        | "  \($j): cost \($p.total_cost_usd | money) -> \($c.total_cost_usd | money)\(change($p.total_cost_usd; $c.total_cost_usd)), failure rate \($p.failure_rate)% -> \($c.failure_rate)%, runs \($p.runs) -> \($c.runs)")
+     end),
+    "",
+    "Slowest runs:",
+    (if (.slowest | length) == 0 then "  none recorded" else
+      (.slowest | to_entries[] | "  \(.key + 1). \(.value.job) \(.value.product // "-") \(.value | when), \(.value.duration_ms | dur)") end),
+    "Most expensive runs:",
+    (if (.most_expensive | length) == 0 then "  none recorded" else
+      (.most_expensive | to_entries[] | "  \(.key + 1). \(.value.job) \(.value.product // "-") \(.value | when), \(.value.cost_usd | money)") end)'
+}
+
+# ---- show ------------------------------------------------------------------------------------------
+
+cmd_show() {
+  local job="${ARGS[0]}" product="${ARGS[1]:-}" rec trace
+  rec="$(printf '%s' "$RUNS" | jq -c --arg j "$job" --arg p "$product" \
+    'map(select(.job == $j and ($p == "" or .product == $p))) | last // empty')"
+  if [ -z "$rec" ]; then
+    echo "No runs recorded for $job${product:+ for $product}." >&2
+    return 1
+  fi
+  trace="$(printf '%s' "$rec" | jq -r '.trace // ""')"
+  local exists=false
+  [ -n "$trace" ] && [ -f "$trace" ] && exists=true
+  if [ "$JSON" = 1 ]; then
+    printf '%s' "$rec" | jq --argjson e "$exists" '. + {trace_exists: $e}'
+    return 0
+  fi
+  local keep
+  keep="$(gtm_conf TRACE_KEEP_DAYS 30)"
+  printf '%s' "$rec" | jq -r --argjson e "$exists" --arg keep "$keep" "$JQ_LIB"'
+    "Last run of \(.job) for \(.product // "-")",
+    "  When:          \(when) to \((.ended_at // "")[11:16])Z (UTC)",
+    "  Result:        \(if ok then "ok" else "failed (exit \(.exit))" + (if (.reason // "") != "" then ": \(.reason)" else "" end) end)",
+    "  Duration:      \(.duration_ms | dur)",
+    "  Cost:          \(.cost_usd | money)",
+    "  Turns:         \(.num_turns // "-")",
+    "  Tokens:        input \(.input_tokens | commas), output \(.output_tokens | commas), cache read \(.cache_read_tokens | commas), cache write \(.cache_write_tokens | commas)",
+    "  Decisions:     \(.decisions // 0)",
+    "  Checks failed: \(if .checks_failed == null then "checks did not run" else .checks_failed end)",
+    "  Model:         \(.model // "-")\(if .harness_version then " (harness \(.harness_version))" else "" end)",
+    "  Log:           \(.log // "-")",
+    "  Trace:         \(if .trace == null then "none (no session, or the output was not an event stream)"
+                         elif $e then .trace else "\(.trace) (deleted: traces are kept \($keep) days)" end)",
+    "Tool calls:",
+    (if (.tool_calls | type) != "object" then "  not recorded"
+     elif (.tool_calls | length) == 0 then "  none"
+     else (.tool_calls | to_entries | sort_by(-.value, .key)[] | "  \(.key): \(.value)") end)'
+}
+
+case "$CMD" in
+  list) cmd_list ;;
+  summary) cmd_summary ;;
+  show) cmd_show ;;
+esac

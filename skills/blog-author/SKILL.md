@@ -1,6 +1,6 @@
 ---
 name: blog-author
-description: "Take a seed topic or a formed take to a publish-ready blog draft in a named author's voice (voices/<author>.md). Runs a 7-stage pipeline: audience anchor from your product context, tournament selection across framework pools (insight prompts, content formats, headline formulas, messaging frameworks, story shapes), drafting with the voice and psychological triggers placed at story beats, an optional personal element, and a 9-criterion quality gate whose technical-accuracy criterion runs accuracy-review. Use for 'write a blog post about X', 'draft a post on Y', 'write this in <author>'s voice', or /blog-author."
+description: "Take a seed topic or a formed take to a publish-ready blog draft in a named author's voice (profile/voices/<author>.md). Runs a 7-stage pipeline: audience anchor from your product context, tournament selection across framework pools (insight prompts, content formats, headline formulas, messaging frameworks, story shapes), drafting with the voice and psychological triggers placed at story beats, an optional personal element, and a 9-criterion quality gate whose technical-accuracy criterion runs accuracy-review. Use for 'write a blog post about X', 'draft a post on Y', 'write this in <author>'s voice', or /blog-author."
 ---
 
 # blog-author
@@ -11,7 +11,7 @@ You drive a blog post from a take or topic to a publish-ready draft. The draft i
 
 1. **Never fabricate.** No invented statistics, benchmarks, customer quotes, results, or anecdotes. A number needs a verifiable source (a linked URL, the product's docs or repo, a live check through `accuracy-review`). Otherwise leave the claim out.
 2. **No em dashes.** Use commas, colons, or sentence splits.
-3. **One voice per draft, and it is mandatory.** Every draft uses exactly one profile from `voices/`, named by slug (the file name without `.md`). The slug goes in the draft's `voice:` field. If `voices/` has only `example-author.md`, tell the person to create their own profile first (see `voices/README.md`), or offer to draft one with them from posts they have written.
+3. **One voice per draft, and it is mandatory.** Every draft uses exactly one profile from `profile/voices/`, named by slug (the file name without `.md`). The slug goes in the draft's `voice:` field. If `profile/voices/` has only `example-author.md`, tell the person to create their own profile first (see `profile/voices/README.md`), or offer to draft one with them from posts they have written.
 4. **Context comes from the store.** Run `system/store context <product>` at Stage 0. It is the only source for audience, positioning, product voice, words to use, and words to avoid. If it exits 3 (Quiver unreachable) or 4 (profile not filled in), stop and pass its message on; do not guess the audience.
 5. **Technical accuracy is not optional.** Quality criterion 9 must pass. Every product, API, SDK, CLI, or configuration claim goes through `accuracy-review` against the source the person names (docs URL, repo, spec, or package).
 6. **Prose polish comes before scoring.** Before the Stage 6 gate, run `writing-clearly-and-concisely` on every prose paragraph and apply its corrections. Never score unpolished prose.
@@ -74,7 +74,7 @@ created: 2026-11-29T15:30:00Z
 - `messaging-frameworks.md`, `story-shapes.md`: Stage 3
 - `psychological-triggers.md`: Stage 4
 - `quality-criteria.md`: Stage 6
-- `voices/<slug>.md`: Stages 2, 4, and 6
+- `profile/voices/<slug>.md`: Stages 2, 4, and 6
 - `system/store context <product>`: audience, positioning, product voice, words to use and avoid, at every stage
 - `knowledge/editorial-principles.md`: every stage
 - `skills/accuracy-review/SKILL.md`: Stage 6, criterion 9
@@ -85,7 +85,7 @@ created: 2026-11-29T15:30:00Z
 When invoked, ask briefly:
 
 1. Your take or topic? (Vague runs seed-topic mode; specific runs take mode.)
-2. Which voice? List the slugs in `voices/` (every `.md` except `README.md`). If there is more than one product in `os.conf`, also ask which product.
+2. Which voice? List the slugs in `profile/voices/` (every `.md` except `README.md`). If there is more than one product in `os.conf`, also ask which product.
 3. What should technical claims be checked against? (A docs URL, repo, spec, or package. Skip if the post makes none.)
 
 Then enter Stage 0.

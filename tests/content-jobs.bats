@@ -235,3 +235,21 @@ draft() {
   run grep -rn $'\xe2\x80\x94' jobs/social-pipeline jobs/content-recycle jobs/weekly-report jobs/leadership-report jobs/kb-health jobs/os-health tests/content-jobs.bats
   [ "$status" -eq 1 ]
 }
+
+@test "kb-health flags notes missing from the notes index and stale lines" {
+  export CHECK='PRE'
+  printf -- '---\nsource: me\ndate: 2026-12-01\ntrust: verified\nreview_by: 2027-06-01\n---\n# Boiler\nThe plumber said replace the valve.\n' > "$GTM_ROOT/knowledge/2026-12-01.md"
+  printf -- '- `gone.md`: a note that was deleted\n' > "$BATS_TEST_TMPDIR/line"
+  awk -v add="$(cat "$BATS_TEST_TMPDIR/line")" '{ print } /^- `editorial-principles.md`:/ { print add }' \
+    "$GTM_ROOT/knowledge/index.md" > "$BATS_TEST_TMPDIR/idx" && mv "$BATS_TEST_TMPDIR/idx" "$GTM_ROOT/knowledge/index.md"
+  PRODUCTS="acme-api" run source_job kb-health
+  [[ "$output" == *"NO LINE 2026-12-01.md"* ]]
+  [[ "$output" == *"LINE POINTS AT MISSING gone.md"* ]]
+  [[ "$output" != *"NO LINE editorial-principles.md"* ]]
+}
+
+@test "kb-health notes index is clean on a fresh repo" {
+  export CHECK='PRE'
+  PRODUCTS="acme-api" run source_job kb-health
+  [[ "$output" == *"every note has a line"* ]]
+}

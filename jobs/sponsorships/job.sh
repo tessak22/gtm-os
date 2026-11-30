@@ -12,7 +12,9 @@ Your only write is saving the report through the store (same-day rerun replaces 
 Never email, message, or contact anyone, and never spend. \
 Finish by printing the Decisions block (exact pipe format) as the last thing, or the one-line silent output."
 
-ALLOWED_TOOLS=("Skill" "Read" "Glob" "Grep"
+# Reads stay inside the repo: skills, this job, the profile, knowledge (known relationships), outputs (prior reports, tasks), and memory (exclusions).
+ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/sponsorships/**)" "Read(profile/**)"
+  "Read(knowledge/**)" "Read(outputs/**)" "Read(memory/**)" "Glob(./**)" "Grep(./**)"
   "Bash(date *)" "Bash(system/store *)"
   "WebSearch" "WebFetch")
 

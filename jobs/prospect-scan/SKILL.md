@@ -35,7 +35,7 @@ The audience definition in the store context is the only source for role, compan
 1. The newest Community Signals reports for the product (problems with a company behind them) and, when the MentionDrop connector is in this session, `get_pain_signals`.
 2. Web search: 3 to 5 queries in the audience's own terms.
 3. `gh search repos` and `gh search issues` (read only): orgs, not individuals, showing the need, pushed since the date in the run facts.
-4. HN Algolia `curl -s "https://hn.algolia.com/api/v1/search_by_date?query=<q>&tags=show_hn&numericFilters=created_at_i><Show HN start>"`: Show HN posts that fit the audience in the last 14 days.
+4. HN Algolia `system/fetch "https://hn.algolia.com/api/v1/search_by_date?query=<q>&tags=show_hn&numericFilters=created_at_i><Show HN start>"`: Show HN posts that fit the audience in the last 14 days.
 
 Confirm each candidate with one web fetch of its own site or the signal page. Max 12 fetches.
 

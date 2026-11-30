@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# The change gate: a change to a job or a skill is kept only when this passes.
+#
+# Usage: system/gate <job-or-skill>
+#
+# Runs, in order:
+#   1. system/review --paths <the folder(s)>: jobs/<name>/ and/or skills/<name>/, whichever exist.
+#   2. system/eval for the jobs whose worked examples cover the change: jobs/<name>/ when it has
+#      evals/; for skills/job-conventions/ (shared by every job), every job that has evals/.
+# Passes only when the review has no findings (or nothing changed) and every eval case passes.
+# Each eval appends one line to state/evals.jsonl:
+#   {"ts", "date", "job", "job_hash", "pass", "fail"}
+# job_hash uses the same recipe as system/run-job, so eval results line up with run records.
+#
+# Prints one plain-English line. Full review and eval output go to state/gate/<name>-<ts>.log,
+# named in the line when the gate fails.
+# Exit: 0 passed, 1 failed, 2 bad usage.
+# Env (tests): GTM_GATE_REVIEW and GTM_GATE_EVAL replace system/review and system/eval.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib/config.sh
+. "$HERE/lib/config.sh"
+gtm_load_conf || exit 2
+
+name="${1:-}"
+if [ "$#" -ne 1 ] || [ -z "$name" ]; then echo "usage: system/gate <job-or-skill>" >&2; exit 2; fi
+if ! [[ "$name" =~ ^[a-z0-9-]+$ ]]; then
+  echo "gate: '$name' must use lowercase letters, numbers, and hyphens only" >&2; exit 2
+fi
+
+ROOT="$(gtm_root)"
+STATE="$(gtm_state)"
+REVIEW="${GTM_GATE_REVIEW:-$HERE/review}"
+EVAL="${GTM_GATE_EVAL:-$HERE/eval}"
+
+paths=()
+[ -d "$ROOT/jobs/$name" ] && paths+=("jobs/$name")
+[ -d "$ROOT/skills/$name" ] && paths+=("skills/$name")
+if [ "${#paths[@]}" -eq 0 ]; then echo "gate: no jobs/$name or skills/$name folder" >&2; exit 2; fi
+
+eval_jobs=()
+if [ "$name" = job-conventions ]; then
+  for d in "$ROOT"/jobs/*/evals; do [ -d "$d" ] && eval_jobs+=("$(basename "$(dirname "$d")")"); done
+elif [ -d "$ROOT/jobs/$name/evals" ]; then
+  eval_jobs=("$name")
+fi
+
+mkdir -p "$STATE/gate"
+ts="$(date -u +%Y%m%dT%H%M%SZ)"
+log="$STATE/gate/$name-$ts.log"
+rel_log="${log#"$ROOT"/}"
+
+sha256() {
+  if command -v shasum >/dev/null 2>&1; then shasum -a 256 | cut -d' ' -f1; else sha256sum | cut -d' ' -f1; fi
+}
+# Same recipe as job_hash in system/run-job.
+job_hash() {
+  (cd "$ROOT/jobs/$1" 2>/dev/null && find . -type f ! -name '.DS_Store' | LC_ALL=C sort | while IFS= read -r f; do
+    printf '%s\n' "$f"; cat "$f"; done) | sha256
+}
+
+# 1. Review.
+review_out="$(cd "$ROOT" && "$REVIEW" --paths "${paths[@]}" 2>&1)"; review_rc=$?
+{ echo "## system/review --paths ${paths[*]} (exit $review_rc)"; printf '%s\n\n' "$review_out"; } > "$log"
+case "$review_rc" in
+  0) review_ok=1; review_text="The review found nothing" ;;
+  1) review_ok=0; review_text="The review found $(printf '%s\n' "$review_out" | grep -cE '^[0-9]+\. ') problem(s)" ;;
+  *) review_ok=0; review_text="The review could not run (exit $review_rc)" ;;
+esac
+
+# 2. Evals.
+eval_ok=1
+total_pass=0; total_fail=0; eval_errors=""
+for j in ${eval_jobs[@]+"${eval_jobs[@]}"}; do
+  out="$(cd "$ROOT" && "$EVAL" "$j" 2>&1)"; rc=$?
+  { echo "## system/eval $j (exit $rc)"; printf '%s\n\n' "$out"; } >> "$log"
+  pass="$(printf '%s\n' "$out" | grep -c '^PASS ')"
+  fail="$(printf '%s\n' "$out" | grep -c '^FAIL ')"
+  consistent=0
+  if [ "$rc" -eq 0 ] && [ "$fail" -eq 0 ] && [ "$pass" -gt 0 ]; then consistent=1; fi
+  if [ "$rc" -eq 1 ] && [ "$fail" -gt 0 ]; then consistent=1; fi
+  if [ "$consistent" -eq 0 ]; then
+    # A setup error (exit 2) or output that does not match the exit code: no result to record.
+    eval_ok=0
+    eval_errors="${eval_errors:+$eval_errors, }$j"
+    continue
+  fi
+  total_pass=$((total_pass + pass)); total_fail=$((total_fail + fail))
+  [ "$fail" -eq 0 ] || eval_ok=0
+  jq -nc --arg ts "$(date -u +%FT%TZ)" --arg date "$(date +%F)" --arg job "$j" --arg hash "$(job_hash "$j")" \
+    --argjson pass "$pass" --argjson fail "$fail" \
+    '{ts: $ts, date: $date, job: $job, job_hash: $hash, pass: $pass, fail: $fail}' \
+    >> "$STATE/evals.jsonl" 2>>"$log" || echo "gate: could not append to state/evals.jsonl" >> "$log"
+done
+
+if [ "${#eval_jobs[@]}" -eq 0 ]; then
+  eval_text="there are no evals for it"
+elif [ -n "$eval_errors" ]; then
+  eval_text="evals could not run for $eval_errors"
+  [ $((total_pass + total_fail)) -gt 0 ] && eval_text="$eval_text; the rest passed $total_pass of $((total_pass + total_fail))"
+else
+  eval_text="evals passed $total_pass of $((total_pass + total_fail))"
+fi
+
+if [ "$review_ok" -eq 1 ] && [ "$eval_ok" -eq 1 ]; then
+  echo "gate $name: passed. $review_text; $eval_text."
+  exit 0
+fi
+echo "gate $name: failed. $review_text; $eval_text. Details: $rel_log"
+exit 1

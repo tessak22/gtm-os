@@ -73,7 +73,9 @@ are saving this report through the store (a same-day rerun replaces it) and, wit
 real numbers. Edit no other files. Finish by printing the Decisions block (exact pipe format) as the last thing, \
 or the one-line silent output."
 
-    ALLOWED_TOOLS=("Skill" "Read" "Glob" "Grep" "Bash(date *)" "Bash(system/store *)")
+    # Reads stay inside the repo: skills, this job, the profile, outputs (drafts, prior and community-signals reports), and memory.
+    ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/social-pipeline/**)" "Read(profile/**)" "Read(outputs/**)"
+      "Read(memory/**)" "Glob(./**)" "Grep(./**)" "Bash(date *)" "Bash(system/store *)")
     # Optional read-only connectors the person lists in os.conf.
     for _sp_t in ${TOOLS_social_pipeline:-}; do ALLOWED_TOOLS+=("$_sp_t"); done
     unset _sp_t

@@ -44,7 +44,7 @@ Two or more patterns, any banned phrase, or a pattern in the first three sentenc
 
 ### Checks
 
-The draft sounds like the author in `voices/<slug>.md`, start to finish, inside the product voice.
+The draft sounds like the author in `profile/voices/<slug>.md`, start to finish, inside the product voice.
 
 ### Evaluates
 

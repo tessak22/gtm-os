@@ -25,7 +25,9 @@ Product: $WR_PRODUCT. Analytics connectors are reads only. Your only write is sa
 or merge. The report ships even when sources fail. Finish by printing the Decisions block (exact pipe format) as the \
 last thing, or no block if nothing merits one."
 
-ALLOWED_TOOLS=("Skill" "Read" "Glob" "Grep" "Bash(date *)" "Bash(system/store *)")
+# Reads stay inside the repo: skills, this job, the profile, outputs (weekly numbers, prior reports), and memory.
+ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/weekly-report/**)" "Read(profile/**)" "Read(outputs/**)"
+  "Read(memory/**)" "Glob(./**)" "Grep(./**)" "Bash(date *)" "Bash(system/store *)")
 # Optional read-only connectors the person lists in os.conf.
 for _wr_t in ${TOOLS_weekly_report:-}; do ALLOWED_TOOLS+=("$_wr_t"); done
 unset _wr_t

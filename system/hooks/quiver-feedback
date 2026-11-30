@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# PostToolUse hook (async): when QUIVER_FEEDBACK is "auto" and a Write, Edit, or MultiEdit
+# touched knowledge/quiver-feedback.md, file its new sections with system/quiver-feedback file.
+# With "ask" or "off" it does nothing. Never blocks and never fails the session: always exits 0,
+# output goes to state/logs/hooks.log.
+[ -n "${GTM_HOOK_CHILD:-}" ] && exit 0
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SYS="$(cd "$HERE/.." && pwd)"
+
+. "$SYS/lib/config.sh" 2>/dev/null || exit 0
+
+main() {
+  gtm_load_conf 2>/dev/null || return 0
+  [ "${QUIVER_FEEDBACK:-ask}" = auto ] || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+
+  local payload tool path root match=""
+  payload="$(head -c 2000000)"
+  printf '%s' "$payload" | jq -e 'type == "object"' >/dev/null 2>&1 || return 0
+  tool="$(printf '%s' "$payload" | jq -r '.tool_name // empty')"
+  case "$tool" in Write|Edit|MultiEdit) ;; *) return 0 ;; esac
+  path="$(printf '%s' "$payload" | jq -r '.tool_input.file_path // empty')"
+  case "$path" in *..*|'') return 0 ;; esac
+  for root in "${CLAUDE_PROJECT_DIR:-}" "$(printf '%s' "$payload" | jq -r '.cwd // empty')" "$(gtm_root)"; do
+    [ -n "$root" ] || continue
+    [ "$path" = "${root%/}/knowledge/quiver-feedback.md" ] && { match=1; break; }
+  done
+  [ -n "$match" ] || return 0
+
+  echo "quiver-feedback hook $(date -u +%FT%TZ)"
+  "$SYS/quiver-feedback" file
+}
+
+log="$(gtm_state 2>/dev/null)/logs"
+mkdir -p "$log" 2>/dev/null && log="$log/hooks.log" || log=/dev/null
+main >>"$log" 2>&1 || true
+exit 0

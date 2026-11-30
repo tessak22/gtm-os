@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# UserPromptSubmit hook: search memory for what the conversation is about and print the best
+# matches as context.
+#
+#   ## Relevant past work
+#   - <title> (<YYYY-MM-DD>): <snippet>
+#
+# The query comes from the latest prompt plus the previous 2 user messages in the session
+# (read from the payload's transcript_path; a missing or unreadable transcript means the
+# prompt alone), plus the active product: a product from os.conf PRODUCTS named in those
+# messages, newest message first, when exactly one is named. Words from the latest message
+# weigh most. The candidate hits are re-ranked by full-text score, how many weighted query
+# words they contain, recency, and a boost when they match the active product.
+#
+# At most 5 matches, under 1,500 characters in total. Prints nothing when nothing matches,
+# for slash commands, and when claude-mem is installed (~/.claude-mem exists) so context is
+# not doubled; set CLAUDE_MEM_DEFER=0 to keep this recall on alongside claude-mem.
+# Never blocks and never fails the session: always exits 0.
+[ -n "${GTM_HOOK_CHILD:-}" ] && exit 0
+if [ -d "$HOME/.claude-mem" ] && [ "${CLAUDE_MEM_DEFER:-1}" != 0 ]; then exit 0; fi
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SYS="$(cd "$HERE/.." && pwd)"
+. "$SYS/lib/config.sh" 2>/dev/null || exit 0
+
+MAX_ITEMS=5
+MAX_CHARS=1500
+CANDIDATES=25           # hits fetched before re-ranking
+TRANSCRIPT_TAIL=2000000 # bytes read from the end of the transcript
+
+# Transcript tail on stdout, whole lines only. Nothing when the file is missing or unreadable.
+transcript_tail() {
+  local t="$1" size
+  [ -n "$t" ] && [ -f "$t" ] && [ -r "$t" ] || return 0
+  size="$(wc -c < "$t" 2>/dev/null | tr -d ' ')"
+  [[ "$size" =~ ^[0-9]+$ ]] || return 0
+  if [ "$size" -gt "$TRANSCRIPT_TAIL" ]; then
+    tail -c "$TRANSCRIPT_TAIL" "$t" | tail -n +2 # drop the partial first line
+  else
+    cat "$t"
+  fi
+}
+
+# Query context as JSON: {"words": {"<word>": <weight>, ...}, "product": "<name>" | null}.
+# Weights: latest message 3, the one before 2, the one before that 1, the active product 2.
+# stdin: transcript JSONL. Keeps words of 4+ characters that are not filler, up to 12 from the
+# latest message and 8 from each earlier one.
+query_context() {
+  jq -cnR --arg prompt "$1" --arg products "$2" '
+    def stop: ["about","after","again","also","been","before","being","could","does","doing",
+      "done","each","from","have","here","into","just","like","make","more","much","need","only",
+      "other","over","please","should","some","sure","than","thank","thanks","that","their",
+      "them","then","there","these","they","this","those","very","want","were","what","when",
+      "where","which","while","will","with","would","your","yours","okay"];
+    def words($n): ascii_downcase
+      | [scan("[\\p{L}\\p{N}][\\p{L}\\p{N}_-]*") | sub("[-_]+$"; "")
+         | select(length >= 4) | select(. as $w | stop | index([$w]) | not)]
+      | reduce .[] as $w ([]; if index([$w]) then . else . + [$w] end) | .[0:$n];
+    def strip: gsub("^\\s+|\\s+$"; "");
+    [inputs | fromjson? // empty
+      | select(type == "object" and .type == "user" and (.isMeta | not))
+      | (.message.content // "") as $c
+      | if ($c | type) == "string" then $c
+        else ([$c[]? | select(type == "object" and .type == "text") | .text // ""] | join("\n")) end
+      | strip | select(length > 0) | select(startswith("<") | not)] as $said
+    | ($prompt | strip) as $p
+    | (if ($said | length) > 0 and $said[-1] == $p then $said[0:-1] else $said end) as $earlier
+    | ([$p] + ($earlier | reverse | .[0:2])) as $msgs
+    | ($products | [splits("\\s+")] | map(select(length > 0))) as $plist
+    | (first($msgs[] | ascii_downcase as $m
+        | [$plist[] | select(. as $x | $m | test("(^|[^a-z0-9-])" + $x + "($|[^a-z0-9-])"))]
+        | select(length > 0)) // []) as $named
+    | (if ($named | length) == 1 then $named[0] else null end) as $product
+    | reduce range(0; $msgs | length) as $i ({};
+        ([3, 2, 1][$i]) as $wt
+        | reduce ($msgs[$i] | words(if $i == 0 then 12 else 8 end))[] as $w (.;
+            .[$w] = ([.[$w] // 0, $wt] | max)))
+    | (if $product then .[$product] = ([.[$product] // 0, 2] | max) else . end)
+    | {words: ., product: $product}'
+}
+
+# Re-rank scored hits (JSONL on stdin) and print the top lines. Score per hit, each part 0..1:
+#   0.30 full-text rank / best rank      0.40 weighted query words in the hit / best
+#   0.15 recency, 1 / (1 + age_days/14)  +0.25 when the hit matches the active product
+rerank() {
+  jq -rs --argjson ctx "$1" --argjson max "$MAX_ITEMS" '
+    def clip($n): if length > $n then .[0:$n] + "..." else . end;
+    def ts: (.[0:19] + "Z") | (try fromdateiso8601 catch now);
+    ($ctx.words | to_entries) as $w | $ctx.product as $p | now as $now
+    | map(. as $h
+        | ($h.text // "") as $t
+        | . + {
+            tw: ([$w[] | select(. as $e | $t | contains($e.key)) | .value] | add // 0),
+            rec: (1 / (1 + (([$now - (($h.created_at // "") | ts), 0] | max) / 86400 / 14))),
+            pm: ($p != null and ((($h.product // "") | ascii_downcase) == $p
+                  or ($t | test("(^|[^a-z0-9-])" + $p + "($|[^a-z0-9-])"))))
+          })
+    | ([.[].rank // 0] | max // 0) as $mr
+    | ([.[].tw] | max // 0) as $mt
+    | map(. + {score: (0.30 * (if $mr > 0 then ([.rank // 0, 0] | max) / $mr else 0 end)
+                     + 0.40 * (if $mt > 0 then .tw / $mt else 0 end)
+                     + 0.15 * .rec
+                     + (if .pm then 0.25 else 0 end))})
+    | sort_by(-.score, -.id) | .[0:$max][]
+    | "- \((.title // "") | gsub("\\s+"; " ") | clip(100)) (\((.created_at // "")[0:10])): \((.snippet // "") | gsub("\\s+"; " ") | clip(220))"'
+}
+
+main() {
+  gtm_load_conf 2>/dev/null || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  local payload prompt transcript ctx words hits out line
+  payload="$(head -c 200000)"
+  prompt="$(printf '%s' "$payload" | jq -r '.prompt // empty' 2>/dev/null)"
+  [ -n "$prompt" ] || return 0
+  case "$prompt" in /*) return 0 ;; esac # slash commands carry their own context
+  transcript="$(printf '%s' "$payload" | jq -r '.transcript_path // empty' 2>/dev/null)"
+
+  ctx="$(transcript_tail "$transcript" | query_context "$prompt" "${PRODUCTS:-}")" || return 0
+  words="$(printf '%s' "$ctx" | jq -r '.words | keys | join(" ")')" || return 0
+  [ -n "$words" ] || return 0
+
+  set -f
+  # shellcheck disable=SC2086 # word list on purpose
+  hits="$("$SYS/memory" search $words --scored --limit "$CANDIDATES")" || return 0
+  set +f
+  [ -n "$hits" ] || return 0
+
+  out="## Relevant past work"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    [ $(( ${#out} + ${#line} + 1 )) -lt "$MAX_CHARS" ] || break
+    out="$out"$'\n'"$line"
+  done < <(printf '%s\n' "$hits" | rerank "$ctx")
+  [ "$out" = "## Relevant past work" ] && return 0
+  printf '%s\n' "$out"
+}
+
+main 2>/dev/null || true
+exit 0

@@ -17,7 +17,7 @@ ON_DEMAND="blog-author external-publication-editor writing-clearly-and-concisely
 }
 
 @test "leak scan clean on skills and voices" {
-  run "$ROOT/system/checks/leak-scan" "$ROOT/skills" "$ROOT/voices" "$ROOT/knowledge/editorial-principles.md"
+  run "$ROOT/system/checks/leak-scan" "$ROOT/skills" "$ROOT/profile/voices" "$ROOT/knowledge/editorial-principles.md"
   echo "$output"
   [ "$status" -eq 0 ]
 }
@@ -27,13 +27,13 @@ ON_DEMAND="blog-author external-publication-editor writing-clearly-and-concisely
     run grep -rn $'\xe2\x80\x94' "$ROOT/skills/$s"
     [ "$status" -ne 0 ] || { echo "$output"; return 1; }
   done
-  run grep -rn $'\xe2\x80\x94' "$ROOT/voices" "$ROOT/knowledge/editorial-principles.md" "$ROOT/skills/THIRD-PARTY.md"
+  run grep -rn $'\xe2\x80\x94' "$ROOT/profile/voices" "$ROOT/knowledge/editorial-principles.md" "$ROOT/skills/THIRD-PARTY.md"
   [ "$status" -ne 0 ]
 }
 
 @test "blog-author reads the voices directory" {
-  grep -q 'voices/' "$ROOT/skills/blog-author/SKILL.md"
-  grep -q 'voices/' "$ROOT/skills/blog-author/workflow-stages.md"
+  grep -q 'profile/voices/' "$ROOT/skills/blog-author/SKILL.md"
+  grep -q 'profile/voices/' "$ROOT/skills/blog-author/workflow-stages.md"
 }
 
 @test "blog-author technical accuracy points to accuracy-review" {
@@ -54,8 +54,8 @@ ON_DEMAND="blog-author external-publication-editor writing-clearly-and-concisely
 }
 
 @test "voices folder has a README and an example profile with the six sections" {
-  [ -f "$ROOT/voices/README.md" ]
-  f="$ROOT/voices/example-author.md"
+  [ -f "$ROOT/profile/voices/README.md" ]
+  f="$ROOT/profile/voices/example-author.md"
   for h in "## Identity" "## Signature phrases" "## Sentence patterns" "## Vocabulary, use" "## Vocabulary, avoid" "## Banned phrases"; do
     grep -q "^$h" "$f" || { echo "missing $h"; return 1; }
   done

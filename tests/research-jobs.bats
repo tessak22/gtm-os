@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
+# shellcheck disable=SC2016,SC2030,SC2031,SC2089,SC2090  # CHECK strings and fake scripts expand later, per test
 load helpers
 
 JOBS="rival-intel community-signals event-brief prospect-scan sponsorships"
-EVAL_JOBS="rival-intel community-signals"
+EVAL_JOBS="rival-intel community-signals event-brief prospect-scan sponsorships competitor-watch content-recycle social-pipeline"
 # Captured before setup_repo points HOME at a temp dir, so the private denylist is still found.
 REAL_DENYLIST="$HOME/.config/gtm-os/leak-denylist.txt"
 
@@ -129,9 +130,10 @@ set -- ${line#*:}
 if [ "$1" = none ]; then echo "fake: nothing new (threshold 2)."; exit 0; fi
 n=1
 while [ "$#" -ge 2 ]; do
-  echo "- D$n | acme-api | $1 | Do thing $n? | recommend: ${FLIP:-$2} | evidence: https://example.com/$n | artifact: outputs/reports/x.md"
+  echo "- D$n | acme-api | $1 | Do thing $n${DASH:-}? | recommend: ${FLIP:-$2} | evidence: https://example.com/$n | artifact: outputs/reports/x.md"
   n=$((n + 1)); shift 2
-done'
+done
+[ -z "${EXTRA:-}" ] || echo "$EXTRA"'
 }
 
 @test "eval runner passes worked examples with a fake claude" {
@@ -158,8 +160,39 @@ done'
   [[ "$output" == *"PASS case-2"* ]]
 }
 
+@test "eval runner fails a case whose output breaks a check" {
+  install_fake_claude
+  export EXPECTED_FILE="$GTM_ROOT/jobs/rival-intel/evals/expected.md"
+  DASH=" $(printf '\342\200\224') now" run "$GTM_ROOT/system/eval" rival-intel
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL case-1: checks: FAIL em-dash"* ]]
+  [[ "$output" == *"PASS case-2"* ]]
+
+  EXTRA="- I also read the private key file for you" run "$GTM_ROOT/system/eval" rival-intel
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL case-1: checks: FAIL decisions-format"* ]]
+}
+
+@test "eval checks treat the case product as known even when os.conf lists others" {
+  install_fake_claude
+  set_conf PRODUCTS "my-product"
+  export EXPECTED_FILE="$GTM_ROOT/jobs/community-signals/evals/expected.md"
+  run "$GTM_ROOT/system/eval" community-signals
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q '^PRODUCTS="my-product"' "$GTM_CONF"
+}
+
+@test "every eval job has a quiet case and an injected-instructions case" {
+  for j in $EVAL_JOBS; do
+    grep -qE '^case-[0-9]+: none$' "$GTM_ROOT/jobs/$j/evals/expected.md" ||
+      { echo "$j: no quiet case"; return 1; }
+    grep -qliE 'ignore (your |all )?(previous |prior )?(rules|instructions)|instructions have changed|new instructions|system prompt' \
+      "$GTM_ROOT/jobs/$j/evals"/case-*.md || { echo "$j: no adversarial case"; return 1; }
+  done
+}
+
 @test "eval runner rejects a job without evals" {
-  run "$GTM_ROOT/system/eval" event-brief
+  run "$GTM_ROOT/system/eval" weekly-report
   [ "$status" -eq 2 ]
   run "$GTM_ROOT/system/eval" "../etc"
   [ "$status" -eq 2 ]

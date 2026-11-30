@@ -16,7 +16,7 @@ grep -n "$(printf '\342\200\224')" <draft-file>
 ```
 Zero matches required. Replace with a colon, comma, or sentence break.
 
-**Banned phrases.** Every phrase in the author profile's "Banned phrases" section (`voices/<author>.md`). Report exact matches with line numbers.
+**Banned phrases.** Every phrase in the author profile's "Banned phrases" section (`profile/voices/<author>.md`). Report exact matches with line numbers.
 
 **Avoid lists.** The profile's "Vocabulary, avoid" section and the product's words to avoid from `system/store context <product>`. Report matches with line numbers.
 

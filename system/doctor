@@ -1,0 +1,321 @@
+#!/usr/bin/env bash
+# Check that GTM OS is ready to run, and say how to fix what is not.
+#
+#   system/doctor
+#
+# One line per check:
+#   ok    <what>
+#   warn  <what>: <what to do>      works, but worth a look
+#   fix   <what>: <what to do>      something will not work until you do this
+# Exit 0 when nothing needs a fix, 1 otherwise.
+#
+# Checks: tools on PATH, os.conf, each product's context (profile files or hosted Quiver,
+# its token, and its MCP server in Claude Code), secrets that enabled jobs need, the memory
+# backend, schedules and skill links for enabled jobs, and how many sessions a day the
+# schedule starts.
+set -o pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib/config.sh
+. "$HERE/lib/config.sh"
+
+FIXES=0
+ok()   { echo "ok    $1"; }
+warn() { echo "warn  $1: $2"; }
+fix()  { echo "fix   $1: $2"; FIXES=$((FIXES + 1)); }
+
+HEAVY_LIMIT=6
+
+# run_capped <seconds> <cmd...>: stdout and stderr of the command, or exit 124 on timeout.
+run_capped() {
+  local secs="$1" out pid i=0 rc
+  shift
+  out="$(mktemp)" || return 1
+  "$@" > "$out" 2>&1 </dev/null &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$i" -ge "$((secs * 10))" ]; then
+      kill "$pid" 2>/dev/null
+      rm -f "$out"
+      return 124
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  wait "$pid"
+  rc=$?
+  cat "$out"
+  rm -f "$out"
+  return "$rc"
+}
+
+# Plain-English install step for a missing tool.
+install_hint() {
+  local pkg="$1"
+  if [ "$(uname -s)" = Darwin ]; then
+    if command -v brew >/dev/null 2>&1; then
+      echo "brew install $pkg"
+    else
+      echo "install Homebrew from https://brew.sh, then run: brew install $pkg"
+    fi
+  else
+    echo "sudo apt-get install $pkg"
+  fi
+}
+
+# ---- tools ----------------------------------------------------------------------------------------
+# Read os.conf quietly first, only to learn HARNESS_BIN; the real check comes next.
+( gtm_load_conf >/dev/null 2>&1 ) && gtm_load_conf >/dev/null 2>&1
+HARNESS="$(gtm_conf HARNESS_BIN claude)"
+
+check_tools() {
+  local t
+  if command -v "$HARNESS" >/dev/null 2>&1; then
+    ok "$HARNESS is installed"
+  elif [ "$HARNESS" = claude ]; then
+    fix "claude is not installed" "Install Claude Code: curl -fsSL https://claude.ai/install.sh | bash"
+  else
+    fix "$HARNESS is not installed" "Install it, or set HARNESS_BIN in os.conf to the agent command you use"
+  fi
+  if command -v git >/dev/null 2>&1; then ok "git is installed"
+  elif [ "$(uname -s)" = Darwin ]; then fix "git is not installed" "Install git: xcode-select --install"
+  else fix "git is not installed" "Install git: $(install_hint git)"
+  fi
+  for t in jq curl; do
+    if command -v "$t" >/dev/null 2>&1; then ok "$t is installed"
+    else fix "$t is not installed" "Install $t: $(install_hint "$t")"
+    fi
+  done
+  if command -v sqlite3 >/dev/null 2>&1; then ok "sqlite3 is installed"
+  else fix "sqlite3 is not installed" "Install sqlite3: $(install_hint sqlite)"
+  fi
+  if command -v gh >/dev/null 2>&1; then ok "gh is installed"
+  else warn "gh is not installed" "Only jobs that read GitHub need it. Install it with $(install_hint gh), then run: gh auth login"
+  fi
+}
+
+check_tools
+
+# ---- os.conf --------------------------------------------------------------------------------------
+conf_err="$(gtm_load_conf 2>&1 >/dev/null)"
+if [ -n "$conf_err" ] || ! gtm_load_conf >/dev/null 2>&1; then
+  conf_err="$(printf '%s' "$conf_err" | head -n 1)"
+  conf_err="${conf_err#os.conf: }"
+  fix "os.conf has a problem" "${conf_err:-it could not be read}. Open os.conf, correct that line, and run system/doctor again"
+  echo
+  echo "Stopped early: the other checks need a working os.conf."
+  exit 1
+fi
+ok "os.conf is valid (products: $PRODUCTS)"
+
+ROOT="$(gtm_root)"
+STATE="$(gtm_state)"
+SECRET_CMD_SET="$(gtm_conf SECRET_CMD)"
+
+# secret_step <handle>: how to store a missing secret, as a lowercase clause.
+secret_step() {
+  if [ -n "$SECRET_CMD_SET" ]; then
+    echo "add an item named $1 to your secret manager (SECRET_CMD in os.conf)"
+  else
+    echo "run: system/secret set $1 (it asks for the value and keeps it in your macOS Keychain)"
+  fi
+}
+
+# ---- jobs: read each enabled job's settings --------------------------------------------------------
+# job_info <job> <product> -> SCHEDULE<TAB>NO_SESSION<TAB>RUN_ONCE<TAB>NEEDS_SECRETS (space separated)
+job_info() {
+  (
+    cd "$ROOT" || exit 1
+    GTM_PRODUCT="$2" GTM_STORE_MODE="$(gtm_store_mode "$2")" GTM_RUN_DATE="$(date +%F)"
+    export GTM_PRODUCT GTM_STORE_MODE GTM_RUN_DATE GTM_ROOT="$ROOT" GTM_STATE_ROOT="$STATE"
+    SCHEDULE="" NO_SESSION="" RUN_ONCE=""
+    NEEDS_SECRETS=()
+    # shellcheck source=/dev/null
+    . "jobs/$1/job.sh" >/dev/null 2>&1 </dev/null
+    printf '%s\t%s\t%s\t%s\n' "$SCHEDULE" "${NO_SESSION:-0}" "${RUN_ONCE:-0}" "${NEEDS_SECRETS[*]}"
+  )
+}
+
+JOBS_OK=""        # enabled jobs that have a folder
+SECRETS=""        # lines "<handle> <job>"
+DAILY_RUNS=0
+DAILY_JOBS=""
+for j in ${ENABLED_JOBS:-}; do
+  if [ ! -f "$ROOT/jobs/$j/job.sh" ]; then
+    fix "job $j is enabled but jobs/$j/job.sh does not exist" "Remove $j from ENABLED_JOBS in os.conf, or check the spelling"
+    continue
+  fi
+  JOBS_OK="$JOBS_OK $j"
+  for p in $(gtm_products); do
+    IFS=$'\t' read -r sched nosession runonce handles <<< "$(job_info "$j" "$p")"
+    for h in $handles; do SECRETS="$SECRETS$h $j"$'\n'; done
+    case "$sched" in
+      daily*|every*)
+        if [ "$nosession" != 1 ]; then
+          DAILY_RUNS=$((DAILY_RUNS + 1))
+          case " $DAILY_JOBS " in *" $j "*) ;; *) DAILY_JOBS="$DAILY_JOBS $j" ;; esac
+        fi
+        ;;
+    esac
+    [ "$runonce" = 1 ] && break
+  done
+done
+[ -n "${ENABLED_JOBS:-}" ] || warn "no jobs are enabled" "Add job names to ENABLED_JOBS in os.conf (see the jobs/ folder); jobs still run by hand with system/run-job"
+
+# ---- products: context, Quiver --------------------------------------------------------------------
+MCP_LIST=""
+MCP_LIST_READ=0
+mcp_list() { # cached output of "<harness> mcp list"; empty when it cannot be read
+  if [ "$MCP_LIST_READ" = 0 ]; then
+    MCP_LIST_READ=1
+    if command -v "$HARNESS" >/dev/null 2>&1; then
+      MCP_LIST="$(run_capped 30 "$HARNESS" mcp list)" || MCP_LIST=""
+    fi
+  fi
+  printf '%s' "$MCP_LIST"
+}
+
+check_product() {
+  local p="$1" out rc line url v
+  if [ "$(gtm_store_mode "$p")" = quiver ]; then
+    v="$(gtm_varname "$p")"
+    url="$(gtm_product_var "$p" QUIVER_URL)"
+    if [ -z "$url" ]; then
+      fix "$p uses hosted Quiver but has no workspace URL" "Add QUIVER_URL_$v=\"https://<your-workspace>.quivergtm.dev\" to os.conf (your workspace address from https://www.quivergtm.dev/)"
+      return
+    fi
+    if ! "$ROOT/system/secret" check "quiver-$p" >/dev/null 2>&1; then
+      fix "$p: Quiver token is missing" "Sign up or sign in at https://www.quivergtm.dev/ and copy your workspace's MCP token, then $(secret_step "quiver-$p")"
+      return
+    fi
+    ok "$p: Quiver token found"
+    out="$(run_capped 60 "$ROOT/system/store" context "$p")"
+    rc=$?
+    case "$rc" in
+      0) ok "$p: Quiver context reads from $url" ;;
+      124) fix "$p: Quiver did not answer within 60 seconds" "Check your internet connection and that $url opens in a browser, then run system/doctor again" ;;
+      3) line="$(printf '%s\n' "$out" | grep -m1 'Quiver unreachable' || true)"
+         fix "$p: ${line:-Quiver unreachable}" "Check the workspace URL in os.conf and the token (system/secret set quiver-$p), then run system/doctor again" ;;
+      *) fix "$p: could not read Quiver context" "$(printf '%s' "$out" | head -n 1)" ;;
+    esac
+    if mcp_list | grep -qE "(^|[^a-z0-9-])quiver-$p([^a-z0-9-]|$)"; then
+      ok "$p: Claude Code has the quiver-$p MCP server"
+    else
+      warn "$p: Claude Code does not list an MCP server named quiver-$p" "Jobs in Quiver mode need it. Run: $HARNESS mcp add --transport http quiver-$p ${url%/}/api/mcp --header \"Authorization: Bearer <your Quiver token>\""
+    fi
+  else
+    out="$(run_capped 30 "$ROOT/system/store" context "$p")"
+    rc=$?
+    case "$rc" in
+      0) ok "$p: profile is filled in" ;;
+      4) while IFS= read -r line; do
+           fix "$p: $line is missing or still a template" "Fill it in: run /setup in Claude Code, or open $line and replace the prompts with your own words (then delete the \"fill me in\" line)"
+         done < <(printf '%s\n' "$out" | sed -n 's/^missing: //p') ;;
+      *) fix "$p: could not read the profile" "$(printf '%s' "$out" | head -n 1)" ;;
+    esac
+  fi
+}
+
+for p in $(gtm_products); do check_product "$p"; done
+
+# ---- secrets enabled jobs need ---------------------------------------------------------------------
+if [ -n "$SECRETS" ]; then
+  while IFS= read -r h; do
+    [ -n "$h" ] || continue
+    jobs_for="$(printf '%s' "$SECRETS" | awk -v h="$h" '$1 == h { print $2 }' | sort -u | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
+    if "$ROOT/system/secret" check "$h" >/dev/null 2>&1; then
+      ok "secret $h is set (used by $jobs_for)"
+    else
+      fix "secret $h is missing (needed by $jobs_for)" "To add it, $(secret_step "$h")"
+    fi
+  done < <(printf '%s' "$SECRETS" | awk '{ print $1 }' | sort -u)
+fi
+
+# ---- memory ---------------------------------------------------------------------------------------
+backend="$(gtm_conf MEMORY_BACKEND sqlite)"
+if [ "$backend" = none ]; then
+  ok "memory is off (MEMORY_BACKEND=none)"
+else
+  out="$(run_capped 20 "$ROOT/system/memory" recent --limit 1)"
+  rc=$?
+  # memory can exit 0 after a sqlite error, so the output must also be clean JSON lines.
+  if [ "$rc" -eq 0 ] && [ -n "$out" ] && ! printf '%s\n' "$out" | jq -e . >/dev/null 2>&1; then rc=1; fi
+  if [ "$rc" -eq 0 ]; then
+    ok "memory ($backend) is reachable"
+  elif [ "$backend" = postgres ]; then
+    fix "memory (postgres) is not reachable" "Check the memory-postgres-url secret (to set it, $(secret_step memory-postgres-url)) and that the database accepts connections, or set MEMORY_BACKEND=\"sqlite\" in os.conf"
+  else
+    fix "memory (sqlite) is not working" "$(printf '%s' "$out" | head -n 1 | cut -c1-160). Check that sqlite3 and jq are installed; if state/memory.db is damaged, move it aside and run system/doctor again"
+  fi
+fi
+
+# ---- runner, schedules, skill links ----------------------------------------------------------------
+[ -x "$ROOT/system/run-job" ] || warn "system/run-job is missing" "Jobs cannot run until it is back; update your copy of GTM OS (git pull)"
+
+SCHED="$ROOT/system/schedule"
+if [ ! -x "$SCHED" ]; then
+  warn "schedules cannot be checked (system/schedule is missing)" "Jobs run only by hand with system/run-job until it is back; update your copy of GTM OS (git pull)"
+elif [ -n "$JOBS_OK" ]; then
+  out="$(run_capped 20 "$SCHED" list)"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    warn "schedules could not be listed" "Run system/schedule list to see the error, then system/schedule install"
+  else
+    missing=""
+    for j in $JOBS_OK; do
+      printf '%s\n' "$out" | grep -qE "(^|[^a-z0-9-])$j([^a-z0-9-]|$)" || missing="$missing $j"
+    done
+    if [ -n "$missing" ]; then
+      fix "enabled but not scheduled:$missing" "Run: system/schedule install"
+    else
+      ok "schedule installed for every enabled job"
+    fi
+  fi
+fi
+
+# Skill links: .claude/skills/<name> for every shared skill and every enabled job, where <name>
+# is the SKILL.md front matter name (the folder name when there is none), as link-skills makes them.
+skill_name() {
+  local n
+  n="$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit }
+    NR > 1 && /^name:/ { v = $0; sub(/^name:[ \t]*/, "", v); gsub(/^["\047]|["\047][ \t]*$/, "", v); sub(/[ \t]+$/, "", v); print v; exit }' "$1/SKILL.md")"
+  echo "${n:-$(basename "$1")}"
+}
+missing=""
+for d in "$ROOT"/skills/*/ ; do
+  d="${d%/}"
+  [ -f "$d/SKILL.md" ] || continue
+  n="$(skill_name "$d")"
+  [ -f "$ROOT/.claude/skills/$n/SKILL.md" ] || missing="$missing $n"
+done
+for j in $JOBS_OK; do
+  [ -f "$ROOT/jobs/$j/SKILL.md" ] || continue
+  n="$(skill_name "$ROOT/jobs/$j")"
+  [ -f "$ROOT/.claude/skills/$n/SKILL.md" ] || missing="$missing $n"
+done
+# shellcheck disable=SC2086 # job and skill names, split on purpose
+set -- $missing
+if [ "$#" -gt 6 ]; then missing=" $1 $2 $3 $4 $5 and $(($# - 5)) more"; fi
+if [ -z "$missing" ]; then
+  ok "skill links are current"
+elif [ -x "$SCHED" ]; then
+  fix "skill links are out of date (missing:$missing)" "Run: system/schedule link-skills"
+else
+  warn "skill links are out of date (missing:$missing)" "Claude Code will not find these skills until system/schedule is back and you run: system/schedule link-skills"
+fi
+
+# ---- schedule weight ------------------------------------------------------------------------------
+nprod="$(gtm_products | wc -l | tr -d ' ')"
+if [ "$DAILY_RUNS" -gt "$HEAVY_LIMIT" ]; then
+  warn "about $DAILY_RUNS scheduled sessions a day (daily jobs:$DAILY_JOBS; products: $nprod)" "This schedule may use a lot of your Claude plan; consider fewer daily jobs or the cheaper model (MODEL_DEFAULT in os.conf)"
+else
+  ok "schedule weight: $DAILY_RUNS scheduled session(s) a day"
+fi
+
+echo
+if [ "$FIXES" -gt 0 ]; then
+  echo "$FIXES thing(s) to fix. Work through the fix lines above, then run system/doctor again."
+  exit 1
+fi
+echo "All set."
+exit 0

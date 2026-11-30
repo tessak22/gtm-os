@@ -4,12 +4,23 @@
 #
 #   system/memory add --kind K --title T [--body B] [--source S] [--product P] [--job J]
 #                     [--session ID] [--tags a,b] [--trust T] [--links L] [--supersedes ID]
-#   system/memory search <query> [--limit N]          JSONL {id, created_at, kind, title, snippet}
+#   system/memory search <query> [--limit N] [--all]  JSONL {id, created_at, kind, title, snippet}
+#                     current versions only; --all adds superseded and forgotten ones.
+#                     --scored (for recall) adds rank (higher is better), product, and text
 #   system/memory seen <job> <product> <key>          exit 0 seen, 1 not
 #   system/memory mark-seen <job> <product> <key> [--observation ID]
-#   system/memory recent [--kind K] [--limit N]       JSONL
+#   system/memory recent [--kind K] [--limit N] [--all]   JSONL, current versions only unless --all
+#   system/memory update <id> [--title T] [--body B] [--trust T] [--tags a,b] --reason R
+#                     change an observation in place; the old version goes to its history. Prints the id
+#   system/memory history <id>                        the version chain: "was X until <date>, reason: R"
+#   system/memory forget <id> --reason R              hide from search, recent, and recall; keeps a tombstone
+#   system/memory forget --hard <id> [--reason R]     delete for good (content, history, search index)
+#   system/memory prefs-check                         memory/*.md: unindexed, missing, tentative, likely duplicates
 #   system/memory run-start <job> <product> <model> <job_hash>       prints run id
-#   system/memory run-end <id> <exit> <decision_count> [log_path]
+#   system/memory run-end <id> <exit> <decision_count> [log_path] [metrics_json]
+#                     metrics_json: an object with duration_ms, cost_usd, num_turns, input_tokens, output_tokens,
+#                     cache_read_tokens, cache_write_tokens, tool_calls (object), checks_failed, trace,
+#                     harness_version, shared_hash, prompt_bytes (any may be missing or null)
 #   system/memory decision-upsert <date> <n> <product> <skill> <question> <recommend> <status> <line_hash> [result]
 #   system/memory export                              JSONL of every table
 #   system/memory normalize-key <key>                 prints the normalized item key
@@ -21,7 +32,7 @@ MEM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 gtm_load_conf || exit 2
 
 usage() {
-  sed -n '5,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '5,/^set -u/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//' >&2
   echo "usage: system/memory <command> ..." >&2
   exit 2
 }
@@ -78,6 +89,138 @@ fts_query() {
   printf '%s' "$q"
 }
 
+# Text for `history`: JSONL rows from mem_history on stdin. For each replaced version, names
+# the fields that differ from the version after it.
+format_history() {
+  jq -rs '
+    def clip($n): if length > $n then .[0:$n] + "..." else . end;
+    def show: if . == null or . == "" then "(none)" else (tostring | gsub("\\s+"; " ") | clip(120)) end;
+    def day: (. // "")[0:10];
+    def diff($old; $new): [("title", "body", "trust", "tags") as $f
+      | select($new == null or $old[$f] != $new[$f]) | "\($f) \"\($old[$f] | show)\""] | join(", ");
+    (map(select(.v == "current")) | first) as $cur
+    | map(select(.v == "old")) as $olds
+    | (map(select(.v == "forgotten")) | first) as $gone
+    | (if $cur then
+        "#\($cur.id) now: \"\($cur.title | show)\" (since \(($olds[0].replaced_at // $cur.created_at) | day)"
+        + (if $cur.trust then ", trust \($cur.trust)" else "" end)
+        + (if $cur.tags then ", tags \($cur.tags)" else "" end) + ")",
+        (if $cur.body then "  body: \($cur.body | show)" else empty end),
+        (if $cur.supersedes_id then "  replaces #\($cur.supersedes_id)" else empty end),
+        (if $cur.superseded_by then "  replaced by #\($cur.superseded_by)" else empty end)
+      else empty end),
+      (foreach range(0; $olds | length) as $i (null;
+         ($olds[$i]) as $o | (if $i == 0 then $cur else $olds[$i - 1] end) as $n
+         | "- was \(diff($o; $n) | if . == "" then "the same" else . end) until \($o.replaced_at | day), reason: \($o.reason | show)")),
+      (if $gone then
+        if $gone.hard == 1 or $gone.hard == true then
+          "#\($gone.id) was deleted for good on \($gone.forgotten_at | day)" + (if $gone.reason then ", reason: \($gone.reason | show)" else "" end)
+        else
+          "- forgotten \($gone.forgotten_at | day), reason: \($gone.reason | show) (hidden from search, recent, and recall)"
+        end
+      else empty end)'
+}
+
+# prefs-check: mechanical facts about memory/*.md for kb-health, one per line:
+#   NOT IN INDEX memory/<file>                 note with no line in memory/MEMORY.md
+#   INDEX POINTS AT MISSING memory/<file>      index line whose note is gone
+#   TENTATIVE memory/<file>: <description>     note with trust: tentative, waiting on a confirmation
+#   LIKELY DUPLICATE memory/<a> memory/<b>: shared words <w> ...
+#                                              names (file names when unnamed) or descriptions share most words
+# Exit 0 when there is nothing to report ("ok" line), 1 when there is.
+prefs_check() {
+  local root dir index f rel target listed="" found=0 line
+  root="$(gtm_root)"
+  dir="$root/memory"
+  index="$dir/MEMORY.md"
+  [ -d "$dir" ] || { echo "ok: no memory folder"; return 0; }
+
+  # Index link targets, as paths under memory/.
+  if [ -f "$index" ]; then
+    while IFS= read -r target; do
+      target="${target%%#*}"
+      [ -n "$target" ] || continue
+      case "$target" in http://*|https://*|mailto:*) continue ;; esac
+      target="${target#./}"
+      if [ ! -e "$dir/$target" ] && [ -e "$root/$target" ]; then
+        case "$target" in memory/*) target="${target#memory/}" ;; esac
+      fi
+      listed="$listed$target"$'\n'
+      if [ ! -e "$dir/$target" ]; then echo "INDEX POINTS AT MISSING memory/$target"; found=1; fi
+    done < <(grep -oE '\]\([^) ]+\)' "$index" 2>/dev/null | sed -E 's/^\]\(//; s/\)$//')
+  fi
+
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    rel="${f#"$dir"/}"
+    printf '%s' "$listed" | grep -qxF "$rel" || { echo "NOT IN INDEX memory/$rel"; found=1; }
+  done < <(find "$dir" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | sort)
+
+  # One awk pass over every note's front matter: tentative notes and likely duplicates.
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    echo "$line"; found=1
+  done < <(find "$dir" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | sort | while IFS= read -r f; do
+      awk -v rel="${f#"$dir"/}" '
+        function val(s) { sub(/^[^:]*:[ \t]*/, "", s); gsub(/^[ \t"\047]+|[ \t"\047]+$/, "", s); return s }
+        NR == 1 && $0 != "---" { exit }
+        NR > 1 && $0 == "---" { exit }
+        NR > 1 && /^name:/ { n = val($0) }
+        NR > 1 && /^description:/ { d = val($0) }
+        NR > 1 && /^trust:/ { t = val($0) }
+        END { gsub(/\t/, " ", n); gsub(/\t/, " ", d); printf "%s\t%s\t%s\t%s\n", rel, n, d, t }' "$f"
+    done | awk -F'\t' '
+      BEGIN {
+        ns = split("about after again also always and any are because been before but can each every for from have here into its just like more must never not only our over per should some that the their them then there these they this those use used uses using very was were what when where which while who will with without you your feedback project reference user", sw, " ")
+        for (i = 1; i <= ns; i++) stop[sw[i]] = 1
+      }
+      # words(text, set): fill set with the distinct meaningful words of text, and the global
+      # order with them in text order; returns the count.
+      function words(text, set,    a, k, i, w, c) {
+        for (k in set) delete set[k]
+        order = ""
+        text = tolower(text); gsub(/[^a-z0-9]+/, " ", text)
+        k = split(text, a, " "); c = 0
+        for (i = 1; i <= k; i++) {
+          w = a[i]
+          if (length(w) < 3 || (w in stop)) continue
+          if (length(w) > 4 && w ~ /s$/) w = substr(w, 1, length(w) - 1)
+          if (!(w in set)) { set[w] = 1; c++; order = order " " w }
+        }
+        return c
+      }
+      {
+        n++; rel[n] = $1
+        if (tolower($4) == "tentative") printf "TENTATIVE memory/%s: %s\n", $1, ($3 != "" ? $3 : $2)
+        # The name, or the file name when the note has no name.
+        stem = $2; if (stem == "") { stem = $1; sub(/\.md$/, "", stem) }
+        nc[n] = words(stem, tmp); nl[n] = order; for (w in tmp) nw[n, w] = 1
+        dc[n] = words($3, tmp); dl[n] = order; for (w in tmp) dw[n, w] = 1
+      }
+      END {
+        for (i = 1; i <= n; i++) for (j = i + 1; j <= n; j++) {
+          hit = ""
+          # Names: at least 2 shared words, more than half of the shorter set.
+          s = 0; list = ""; k = split(nl[i], a, " ")
+          for (x = 1; x <= k; x++) if ((j, a[x]) in nw) { s++; list = list " " a[x] }
+          m = (nc[i] < nc[j] ? nc[i] : nc[j])
+          if (s >= 2 && s * 2 > m) hit = list
+          # Descriptions: at least 3 shared words, more than half of the shorter set.
+          if (hit == "") {
+            s = 0; list = ""; k = split(dl[i], a, " ")
+            for (x = 1; x <= k; x++) if ((j, a[x]) in dw) { s++; list = list " " a[x] }
+            m = (dc[i] < dc[j] ? dc[i] : dc[j])
+            if (s >= 3 && s * 2 > m) hit = list
+          }
+          if (hit != "") printf "LIKELY DUPLICATE memory/%s memory/%s: shared words%s\n", rel[i], rel[j], hit
+        }
+      }')
+
+  [ "$found" = 1 ] && return 1
+  echo "ok: every note indexed, no tentative notes, no likely duplicates"
+  return 0
+}
+
 [ $# -ge 1 ] || usage
 cmd="$1"; shift
 
@@ -87,8 +230,15 @@ if [ "$cmd" = normalize-key ]; then
   exit 0
 fi
 
+if [ "$cmd" = prefs-check ]; then
+  [ $# -eq 0 ] || usage
+  prefs_check
+  exit $?
+fi
+
 case "$cmd" in
   add|search|seen|mark-seen|recent|run-start|run-end|decision-upsert|export) ;;
+  update|forget|history) ;;
   -h|--help|help) usage ;;
   *) usage ;;
 esac
@@ -130,17 +280,23 @@ case "$cmd" in
     mem_add "$kind" "$title" "$body" "$source" "$product" "$job" "$session" "$tags" "$trust" "$links" "$supersedes"
     ;;
   search)
-    query="" limit=10
+    query="" limit=10 all=0 scored=0
     while [ $# -gt 0 ]; do
       case "$1" in
         --limit) [ $# -ge 2 ] || die "--limit needs a value"; limit="$2"; shift 2 ;;
+        --all) all=1; shift ;;
+        --scored) scored=1; shift ;;
         *) query="${query:+$query }$1"; shift ;;
       esac
     done
     need_int --limit "$limit"
     q="$(fts_query "$query")"
     [ -n "$q" ] || exit 0
-    mem_search "$q" "$limit"
+    if [ "$scored" = 1 ]; then
+      mem_search_scored "$q" "$limit"
+    else
+      mem_search "$q" "$limit" "$all"
+    fi
     ;;
   seen)
     [ $# -eq 3 ] || usage
@@ -157,8 +313,9 @@ case "$cmd" in
     mem_mark_seen "$1" "$2" "$(normalize_key "$3")" "$obs"
     ;;
   recent)
-    kind="" limit=20
+    kind="" limit=20 all=0
     while [ $# -gt 0 ]; do
+      if [ "$1" = --all ]; then all=1; shift; continue; fi
       [ $# -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --kind) kind="$2" ;;
@@ -168,18 +325,22 @@ case "$cmd" in
       shift 2
     done
     need_int --limit "$limit"
-    mem_recent "$kind" "$limit"
+    mem_recent "$kind" "$limit" "$all"
     ;;
   run-start)
     [ $# -eq 4 ] || usage
     mem_run_start "$1" "$2" "$3" "$4"
     ;;
   run-end)
-    [ $# -eq 3 ] || [ $# -eq 4 ] || usage
+    [ $# -ge 3 ] && [ $# -le 5 ] || usage
     need_int "run id" "$1"
     [[ "$2" =~ ^-?[0-9]+$ ]] || die "exit code must be a number (got '$2')"
     need_int "decision count" "$3"
-    mem_run_end "$1" "$2" "$3" "${4:-}"
+    metrics="${5:-}"
+    if [ -n "$metrics" ]; then
+      printf '%s' "$metrics" | jq -e 'type == "object"' >/dev/null 2>&1 || die "metrics must be a JSON object"
+    fi
+    mem_run_end "$1" "$2" "$3" "${4:-}" "$metrics"
     ;;
   decision-upsert)
     [ $# -eq 8 ] || [ $# -eq 9 ] || usage
@@ -192,5 +353,61 @@ case "$cmd" in
   export)
     [ $# -eq 0 ] || usage
     mem_export
+    ;;
+  update)
+    [ $# -ge 1 ] || usage
+    id="$1"; shift
+    need_int "observation id" "$id"
+    reason="" st=0 title="" sb=0 body="" sg=0 tags="" sr=0 trust=""
+    while [ $# -gt 0 ]; do
+      [ $# -ge 2 ] || die "$1 needs a value"
+      case "$1" in
+        --title) st=1; title="$2" ;;
+        --body) sb=1; body="$2" ;;
+        --tags) sg=1; tags="$2" ;;
+        --trust) sr=1; trust="$2" ;;
+        --reason) reason="$2" ;;
+        *) die "unknown option $1" ;;
+      esac
+      shift 2
+    done
+    [ -n "$(printf '%s' "$reason" | tr -d '[:space:]')" ] || die "update needs --reason: why it changed"
+    [ $((st + sb + sg + sr)) -gt 0 ] || die "update needs at least one of --title, --body, --trust, --tags"
+    if [ "$st" = 1 ] && [ -z "$title" ]; then die "--title cannot be empty"; fi
+    if [ "$sr" = 1 ]; then
+      case "$trust" in verified|reported|guess) ;; *) die "trust must be verified, reported, or guess" ;; esac
+    fi
+    out="$(mem_update "$id" "$reason" "$st" "$title" "$sb" "$body" "$sg" "$tags" "$sr" "$trust")" || exit 2
+    [ -n "$out" ] || { echo "memory: no current observation $id (it does not exist or was forgotten)" >&2; exit 1; }
+    printf '%s\n' "$out"
+    ;;
+  forget)
+    hard=0 id="" reason=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --hard) hard=1; shift ;;
+        --reason) [ $# -ge 2 ] || die "--reason needs a value"; reason="$2"; shift 2 ;;
+        -*) die "unknown option $1" ;;
+        *) [ -z "$id" ] || usage; id="$1"; shift ;;
+      esac
+    done
+    [ -n "$id" ] || usage
+    need_int "observation id" "$id"
+    if [ "$hard" = 1 ]; then
+      out="$(mem_forget_hard "$id" "$reason")" || exit 2
+      [ -n "$out" ] || { echo "memory: no observation $id to delete" >&2; exit 1; }
+    else
+      [ -n "$(printf '%s' "$reason" | tr -d '[:space:]')" ] || die "forget needs --reason: why it should be forgotten (or --hard to delete it)"
+      out="$(mem_forget "$id" "$reason")" || exit 2
+      [ -n "$out" ] || { echo "memory: no current observation $id (it does not exist or was already forgotten)" >&2; exit 1; }
+    fi
+    printf '%s\n' "$out"
+    ;;
+  history)
+    [ $# -eq 1 ] || usage
+    need_int "observation id" "$1"
+    rows="$(mem_history "$1")" || exit 2
+    [ -n "$rows" ] || { echo "memory: no observation $1" >&2; exit 1; }
+    printf '%s\n' "$rows" | format_history
     ;;
 esac

@@ -44,9 +44,16 @@ gtm_load_conf() {
       echo "os.conf: product name '$p' must use lowercase letters, numbers, and hyphens only" >&2
       return 2
     fi
+    if [ "$p" = voices ]; then
+      echo "os.conf: 'voices' is reserved for profile/voices/; pick another product name" >&2
+      return 2
+    fi
   done
   case "${QUIVER:-off}" in off|hosted) ;; *)
     echo "os.conf: QUIVER must be \"off\" or \"hosted\" (got \"$QUIVER\")" >&2; return 2 ;;
+  esac
+  case "${QUIVER_FEEDBACK:-ask}" in ask|auto|off) ;; *)
+    echo "os.conf: QUIVER_FEEDBACK must be ask, auto, or off (got \"$QUIVER_FEEDBACK\")" >&2; return 2 ;;
   esac
   case "${MEMORY_BACKEND:-sqlite}" in sqlite|postgres|none) ;; *)
     echo "os.conf: MEMORY_BACKEND must be sqlite, postgres, or none (got \"$MEMORY_BACKEND\")" >&2; return 2 ;;

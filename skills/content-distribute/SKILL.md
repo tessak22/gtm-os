@@ -13,7 +13,7 @@ You turn one live post into ready-to-post drafts for each channel the person use
 
 1. `system/store context <product>`: audience, product voice, words to use, words to avoid, customer language. Stop and pass the message on if it exits 3 or 4.
 2. The post: the live URL from the person, plus the source (hosted Quiver: `get_content` by slug; files mode: the matching file in `outputs/drafts/`). If neither exists, read the live page with the harness's web fetch.
-3. Voice: the author's profile in `voices/<author>.md` for a bylined post; brand posts use the product voice and "we".
+3. Voice: the author's profile in `profile/voices/<author>.md` for a bylined post; brand posts use the product voice and "we".
 4. Channels: read the person's channel list from `knowledge/` (search `knowledge/index.md` for "channels" or "distribution"). If there is none, ask which of the channels below they use and which accounts post (a brand account, the author's personal account), and offer to save the answer as a knowledge note.
 5. Dedupe: if a kit for this post already exists (hosted Quiver: `list_artifacts` for "Distribution Kit: <title>"; files mode: `outputs/drafts/distribution-<slug>.md`), update it instead of making a second.
 

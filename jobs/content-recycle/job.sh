@@ -106,7 +106,9 @@ for the recycle items in the facts. Product: $CR_PRODUCT. Drafts only: never pos
 is saving this report through the store (a same-day rerun replaces it). Edit no other files. Finish by printing the \
 Decisions block (exact pipe format) as the last thing, or the one-line silent output."
 
-  ALLOWED_TOOLS=("Skill" "Read" "Glob" "Grep" "Bash(date *)" "Bash(system/store *)" "WebFetch")
+  # Reads stay inside the repo: skills, this job, the profile, outputs (drafts, prior reports), memory.
+  ALLOWED_TOOLS=("Skill" "Read(skills/**)" "Read(jobs/content-recycle/**)" "Read(profile/**)" "Read(outputs/**)"
+    "Read(memory/**)" "Glob(./**)" "Grep(./**)" "Bash(date *)" "Bash(system/store *)" "WebFetch")
 
   PRE() {
     echo "Run date: $CR_DATE. Product: $CR_PRODUCT. Store: $CR_MODE."

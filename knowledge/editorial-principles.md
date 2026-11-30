@@ -164,7 +164,7 @@ Every external piece reinforces your current positioning. Positioning comes from
 
 ## 9. Voice discipline
 
-Content matches your product voice (from the product context) and, for bylined pieces, the author's profile in `voices/`.
+Content matches your product voice (from the product context) and, for bylined pieces, the author's profile in `profile/voices/`.
 
 **Apply this by:**
 
