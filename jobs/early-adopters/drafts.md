@@ -4,7 +4,7 @@ Part of the `early-adopters` job. Write every draft in the drafts file named in 
 
 ## Check-in (quiet 21+ days)
 
-Three to five sentences in the product's voice: a thank-you for something specific they did (a piece of feedback, a session), one concrete, easy offer (a 20-minute call, help with what they last hit, a look at something new that fixes it), and how to reply. At most one link. No figures, no dates, no pressure.
+Three to five sentences in the product's voice: a thank-you for something specific they did (a piece of feedback, a session), one concrete, easy offer (a short call, help with what they last hit, a look at something new that fixes it), and how to reply. At most one link. No figures, no dates, no pressure.
 
 ## Case study ask
 

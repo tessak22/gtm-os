@@ -25,7 +25,7 @@ Roster rows read, connectors used or missing.
 
 ```
 - D1 | <product> | early-adopters | Send the check-in in <drafts file> to the <tier> member <id> at <company> (quiet <n> days)? | recommend: yes | evidence: <roster path> | artifact: <saved report path or URL>
-- D2 | <product> | early-adopters | Mark <id> at <company> as a case study candidate and send the ask in <drafts file>? | recommend: yes | evidence: <roster path> | artifact: <saved report path or URL>
+- D2 | <product> | early-adopters | Send the case study ask in <drafts file> to <id> at <company> and mark them as asked? | recommend: yes | evidence: <roster path> | artifact: <saved report path or URL>
 - D3 | <product> | early-adopters | Invite <id> at <company> to the Technical Advisory Board with the invite in <drafts file>? | recommend: yes | evidence: <roster path> | artifact: <saved report path or URL>
 - D4 | <product> | early-adopters | Schedule the <quarter> TAB meeting and send the agenda in this report? | recommend: yes | evidence: <newest feedback-loop report> | artifact: <saved report path or URL>
 - D5 | <product> | early-adopters | Update the roster with the changes listed in this report? | recommend: yes | evidence: <connector source> | artifact: <saved report path or URL>
