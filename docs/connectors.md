@@ -49,13 +49,15 @@ In sessions you run yourself, Claude can use any connected server; these setting
 | rival-intel | MentionDrop, Product Hunt | `CONNECTORS` |
 | community-signals | MentionDrop, Product Hunt | `CONNECTORS` |
 | prospect-scan | MentionDrop, a CRM | `CONNECTORS`, `CRM_TOOLS` |
-| weekly-report | Analytics (PostHog, GA4, or another) | `TOOLS_weekly_report` |
-| leadership-report | Analytics | `TOOLS_leadership_report` |
+| weekly-report | Analytics (PostHog, GA4, or another); a CRM for revenue influence | `TOOLS_weekly_report` |
+| leadership-report | Analytics; a CRM for revenue influence | `TOOLS_leadership_report` |
 | social-pipeline | Social analytics | `TOOLS_social_pipeline` |
 | event-brief, sponsorships, content-recycle, kb-health, os-health | None needed | |
 | journey-audit | None needed; optional product repos for release checks | `JOURNEY_DOMAINS`, `PRODUCT_REPOS` |
 | feedback-loop | Meeting notes (Granola or another), issue tracker status (Linear or another), GitHub (`gh`, read only) | `TOOLS_feedback_loop`, `FEEDBACK_REPOS` |
 | change-pipeline | GitHub (`gh`, read only) | `PRODUCT_REPOS` |
+| competitor-deep-dive | None needed; optional extra competitor hosts | `DEEP_DIVE_DOMAINS` |
+| early-adopters | A CRM or meeting notes, read only, for more recent touches | `TOOLS_early_adopters` |
 
 On-demand skills (`content-performance`, `trace`, and others) use whatever is connected in your session.
 
@@ -79,7 +81,7 @@ Launches, comment threads, and alternatives from Product Hunt.
 
 Any CRM with an MCP server (Attio, HubSpot, Airtable, and others).
 
-- **Adds:** `prospect-scan` checks the CRM before suggesting a team and adds qualified prospects there. Without one, `outputs/prospects.md` is your prospect list.
+- **Adds:** `prospect-scan` checks the CRM before suggesting a team and adds qualified prospects there. Without one, `outputs/prospects.md` is your prospect list. With its read tools in `TOOLS_weekly_report` or `TOOLS_leadership_report`, those reports add a revenue influence section (the `revenue-influence` skill has the method).
 - **Connect:** add your CRM's MCP server, then list the tools in `CRM_TOOLS`: one that searches and one that creates. The job searches before it creates and never updates, merges, or deletes.
 - **Example (Attio):** `claude mcp add --transport http attio https://mcp.attio.com/mcp`, then `CRM_TOOLS="mcp__attio__search-records mcp__attio__upsert-record"`.
 

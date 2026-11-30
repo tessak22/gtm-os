@@ -111,20 +111,22 @@ Each job is one folder in `jobs/` and also runs by hand with `system/run-job <jo
 | `community-signals` | Daily 09:10 | Hacker News, Reddit, GitHub, and dev.to threads from people who fit your audience, with reply drafts. |
 | `change-pipeline` | Daily 09:15 | Merged changes in your product repos, sorted user-facing from internal, with drafted docs and changelog notes and a short brief. Never opens a pull request. |
 | `feedback-loop` | Daily 09:20 | Feedback captured as records, drafted issues for what is worth filing, drafted "you asked, we built" replies when fixes ship, and trends on Mondays. |
+| `competitor-deep-dive` | First Monday of the month, 09:05 | A hands-on teardown of the next competitor in rotation, with each journey stage timed beside your own journey audit. |
 | `kb-health` | Mondays 09:20 | Inbox items filed, stale or conflicting notes flagged, memory notes checked, fixes proposed. |
 | `os-health` | Mondays 09:30 | Doctor findings, failed runs, jobs that got worse after a change, missing secrets, cost jumps. |
 | `event-brief` | Mondays 09:40 | A rolling 12-month events calendar with open CFPs and planning deadlines, scored for attend, speak, or sponsor. |
 | `weekly-report` | Mondays 09:45 | The Five Key Numbers, one milestone per journey stage with conversion between stages, and time to value, week over week with a 4-week trend. |
-| `leadership-report` | First Monday of the month, 09:50 | A plain-facts monthly review for your manager. |
+| `leadership-report` | First Monday of the month, 09:50; quarterly in the second-Monday week of each quarter | A plain-facts monthly review for your manager, and a quarterly business impact report tied to the Five Key Numbers, the journey stages, time to value, and your targets. |
 | `journey-audit` | Tuesdays 09:05 | Your product walked as a brand-new developer through the seven journey stages, each scored 1 to 5 and timed against its benchmark, with fix decisions. Full walk monthly, changed pages in between. |
 | `prospect-scan` | Tuesdays 09:40 | 5 to 10 teams that fit your audience, each with a cited signal and a first outreach line. |
 | `sponsorships` | Wednesdays 09:40 | Creators and newsletters whose audience fits yours, with published numbers only. |
+| `early-adopters` | Wednesdays 09:45 | Your early adopter roster and Technical Advisory Board: who went quiet, who is ready for a case study or the board, and quarterly TAB prep, with drafts you send. |
 | `social-pipeline` | Thursdays 09:40 | LinkedIn and X drafts from your content, plus forum answers. |
 | `content-recycle` | Fridays 09:25 | Up to 3 published pieces drafted again in a new format. |
 
 Five are on by default: `competitor-watch`, `rival-intel`, `community-signals`, `weekly-report`, and `kb-health`. A test job, `hello`, proves the runner works and is the template for new jobs. Change any of this in `os.conf`; [docs/customize.md](docs/customize.md) shows how.
 
-Skills cover the work you run by hand: `/morning` (the decision queue), `/setup`, `/add-a-job` (builds a new job with you), plus `blog-author`, `external-publication-editor`, `writing-clearly-and-concisely`, `content-publish`, `content-distribute`, `content-performance`, `competitor-teardown`, `tracking-plan` (one milestone event per journey stage), `journey-metrics` (stage conversion and time to value from analytics), `trace`, `tech-writing`, `changelog`, `readme-writer`, `docs-review`, and `accuracy-review`.
+Skills cover the work you run by hand: `/morning` (the decision queue), `/setup`, `/add-a-job` (builds a new job with you), plus `blog-author`, `external-publication-editor`, `writing-clearly-and-concisely`, `content-publish`, `content-distribute`, `content-performance`, `competitor-teardown`, `tracking-plan` (one milestone event per journey stage), `journey-metrics` (stage conversion and time to value from analytics), `strategy` (company stage and targets the reports compare against), `dogfooding` (logs friction your team hits in its own product), `developer-evaluation` (plans and sums up sessions with outside developers), `you-asked-we-built` (a roundup post of shipped feedback), `revenue-influence` (pipeline touched by journey and DevRel touchpoints, from your CRM), `docs-audit` (docs gaps by journey stage), `trace`, `tech-writing`, `changelog`, `readme-writer`, `docs-review`, and `accuracy-review`.
 
 ## Memory and knowledge
 

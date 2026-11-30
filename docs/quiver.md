@@ -52,7 +52,7 @@ This page lists what changes, feature by feature, and which job it affects. Then
 
 **With Quiver:** it creates a task in your workspace with a due date and a link. The session-start brief and `/morning` show this week's tasks from Quiver.
 
-**Improves:** `/morning` and the session-start brief, plus every job whose yes means "track this work" (`rival-intel`, `prospect-scan`, `event-brief`, `sponsorships`, `weekly-report`, `journey-audit`, `change-pipeline`, `os-health`).
+**Improves:** `/morning` and the session-start brief, plus every job whose yes means "track this work" (`rival-intel`, `prospect-scan`, `event-brief`, `sponsorships`, `weekly-report`, `journey-audit`, `competitor-deep-dive`, `change-pipeline`, `os-health`).
 
 ### Performance loop
 
