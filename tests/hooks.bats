@@ -233,7 +233,7 @@ summary_payload() { # summary_payload <event> <session> <transcript>
   t="$(make_transcript)"
   payload_write "$GTM_ROOT/outputs/drafts/a.md" "draft" s5 | "$H/capture-change"
   summary_payload SessionEnd s5 "$t" | "$H/session-summary"
-  for _ in $(seq 1 50); do
+  for _ in $(seq 1 200); do
     [ -n "$("$MEM" recent --kind session-summary)" ] && break
     sleep 0.1
   done

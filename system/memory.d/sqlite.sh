@@ -395,8 +395,8 @@ SQL
 # clear references to it, and leave a content-free tombstone. secure_delete zeroes the freed
 # pages; the FTS merge and WAL checkpoint keep old copies out of index segments and the
 # write-ahead log. Without FTS5 the entry cannot be removed on its own, so when the database
-# has a full-text index the whole index is emptied (its tables are plain tables underneath)
-# and rebuilt, without the deleted row, the next time FTS5 is available. Prints the id, or
+# has a full-text index the whole index is dropped and made again, without the deleted row,
+# the next time FTS5 is available. Prints the id, or
 # nothing when the observation does not exist.
 mem_forget_hard() {
   local out t wipe="" unlock="" fts_step=""
@@ -404,10 +404,15 @@ mem_forget_hard() {
     fts_step="INSERT INTO observations_fts(observations_fts) VALUES ('optimize');"
   elif [ -s "$MEM_DB" ] && [ "$(sqlite3 -init /dev/null -batch "$MEM_DB" '.timeout 5000' \
       "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'observations_fts_data';" 2>/dev/null)" = 1 ]; then
-    for t in data idx docsize; do
-      wipe="${wipe}DELETE FROM observations_fts_$t WHERE EXISTS (SELECT 1 FROM observations WHERE id = :id);"$'\n'
+    # Drop the whole index: its tables are plain tables underneath, and the virtual table entry
+    # owns no pages. Emptying the tables instead leaves an index FTS5 reads as corrupt.
+    for t in data idx docsize config; do
+      wipe="${wipe}DROP TABLE IF EXISTS observations_fts_$t;"$'\n'
     done
-    # Some builds (Ubuntu's sqlite3) run in defensive mode, which makes the index tables read-only.
+    wipe="${wipe}PRAGMA writable_schema = ON;"$'\n'
+    wipe="${wipe}DELETE FROM sqlite_master WHERE type = 'table' AND name = 'observations_fts';"$'\n'
+    wipe="${wipe}PRAGMA writable_schema = OFF;"$'\n'
+    # Some builds (Ubuntu's sqlite3) run in defensive mode, which blocks both steps.
     unlock=".dbconfig defensive off"
   fi
   out="$({

@@ -420,9 +420,10 @@ fts_ok() {
   [ "$(GTM_SQLITE_NO_FTS=0 "$MEM" search agouti | jq -r .id)" = "$old" ]
   [ "$(sqlite3 "$DB" "select count(*) from memory_meta where key = 'fts_stale'")" = "0" ]
   GTM_SQLITE_NO_FTS=0 fts_ok
-  # A hard delete without FTS5 empties the index, so the deleted text is not left behind in it.
+  # A hard delete without FTS5 drops the index, so the deleted text is not left behind in it.
   GTM_SQLITE_NO_FTS=1 "$MEM" forget --hard "$new" >/dev/null
-  [ "$(sqlite3 "$DB" "select count(*) from observations_fts_docsize")" = "0" ]
+  [ "$(sqlite3 "$DB" "select count(*) from sqlite_master where name like 'observations_fts%'")" = "0" ]
+  [ "$(sqlite3 "$DB" "pragma integrity_check")" = "ok" ]
   [ -z "$(GTM_SQLITE_NO_FTS=0 "$MEM" search zorilla)" ]
   [ "$(GTM_SQLITE_NO_FTS=0 "$MEM" search agouti | jq -r .id)" = "$old" ]
   GTM_SQLITE_NO_FTS=0 fts_ok
