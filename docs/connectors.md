@@ -8,8 +8,8 @@ This page covers:
 2. [Connectors by job](#connectors-by-job)
 3. [Each connector](#each-connector)
 4. [Skill packs and material linked, not shipped](#skill-packs-and-material-linked-not-shipped)
-5. [Optional pack: feedback loop](#optional-pack-feedback-loop)
-6. [Optional pack: change pipeline](#optional-pack-change-pipeline)
+5. [The feedback loop](#the-feedback-loop)
+6. [The change pipeline](#the-change-pipeline)
 
 ## How connecting works
 
@@ -53,8 +53,9 @@ In sessions you run yourself, Claude can use any connected server; these setting
 | leadership-report | Analytics | `TOOLS_leadership_report` |
 | social-pipeline | Social analytics | `TOOLS_social_pipeline` |
 | event-brief, sponsorships, content-recycle, kb-health, os-health | None needed | |
-| Feedback loop (optional pack) | Meeting notes (Granola), issue tracker (Linear or GitHub) | Sessions, see below |
-| Change pipeline (optional pack) | GitHub (`gh`) | Sessions, see below |
+| journey-audit | None needed; optional product repos for release checks | `JOURNEY_DOMAINS`, `PRODUCT_REPOS` |
+| feedback-loop | Meeting notes (Granola or another), issue tracker status (Linear or another), GitHub (`gh`, read only) | `TOOLS_feedback_loop`, `FEEDBACK_REPOS` |
+| change-pipeline | GitHub (`gh`, read only) | `PRODUCT_REPOS` |
 
 On-demand skills (`content-performance`, `trace`, and others) use whatever is connected in your session.
 
@@ -96,14 +97,14 @@ Any CRM with an MCP server (Attio, HubSpot, Airtable, and others).
 
 ### Granola (meeting notes)
 
-- **Adds:** feedback captured from customer calls, for the feedback loop below, and meeting context in your sessions ("what did they say about pricing on Tuesday's call?").
-- **Connect:** `claude mcp add --transport http granola https://mcp.granola.ai/mcp`, sign in with `/mcp`.
+- **Adds:** feedback captured from customer calls in `feedback-loop`, and meeting context in your sessions ("what did they say about pricing on Tuesday's call?").
+- **Connect:** `claude mcp add --transport http granola https://mcp.granola.ai/mcp`, sign in with `/mcp`, then list its read tools in `TOOLS_feedback_loop` (for example `mcp__granola__search_meetings mcp__granola__get_meetings`).
 
 ### Linear or GitHub (issue tracker)
 
-- **Adds:** a place to route feedback in the feedback loop, and issue context in sessions.
-- **Connect Linear:** `claude mcp add --transport http linear https://mcp.linear.app/mcp`, sign in with `/mcp`.
-- **Connect GitHub:** `gh auth login` in the Terminal app. Jobs use `gh` for read-only searches; the feedback loop uses it to open issues and, after your yes, to reply.
+- **Adds:** `feedback-loop` can see when routed feedback ships, and sessions get issue context. The job only reads: you file the drafted issues yourself.
+- **Connect Linear:** `claude mcp add --transport http linear https://mcp.linear.app/mcp`, sign in with `/mcp`, then add its read tool to `TOOLS_feedback_loop` (for example `mcp__linear__get_issue`).
+- **Connect GitHub:** `gh auth login` in the Terminal app. Jobs use `gh` only to read: searches, issue and pull request status, releases.
 
 ### An extraction API for competitor-watch
 
@@ -143,54 +144,16 @@ GTM OS ships only what its author wrote. Other people's work is linked. `skills/
 - **blog-author full framework pools:** the shipped pools are shorter, written fresh. If you buy the "Your Content Agent" framework from its seller, replace the matching files in `skills/blog-author/` with your licensed copies, keeping the file names.
 - **Deeper enrichment for `trace`:** `trace` uses the built-in web tools and the GitHub CLI. For a fuller waterfall with optional paid layers, use [Dev Trace](https://github.com/built-for-devs/dev-trace-skill) (open source, MIT; Node CLI and Claude Code skill, with a [Python version](https://github.com/built-for-devs/dev-trace)), which the `trace` skill is based on. Or connect an enrichment provider you already use (for example Hunter for email verification) as an MCP server and tell `trace` to use it.
 
-## Optional pack: feedback loop
+## The feedback loop
 
-A how-to, not a scheduled job in this release. It turns feedback from calls and issues into tracked work, and closes the loop with the person who raised it once it ships. You run each step in a session, or turn a step into a job with `/add-a-job`.
+`feedback-loop` is a daily job (off by default). It captures feedback, drafts an issue for each bug, docs gap, or problem two developers share, notices when the fix ships, and drafts the reply to whoever raised it. Mondays add trends. Its [README](../jobs/feedback-loop/README.md) walks through how one piece of feedback moves.
 
-**You need:** Granola (or another meeting-notes tool with an MCP server), an issue tracker (Linear or GitHub), and `gh auth login` for replies on GitHub.
+**Sources:** files you drop in `knowledge/inbox/` (paste an email or call notes there), new issues in the public repos in `FEEDBACK_REPOS`, meeting notes through `TOOLS_feedback_loop`, and Quiver research entries with hosted Quiver.
 
-### 1. Capture
+**Nothing is filed or posted for you.** A yes in `/morning` prints the drafted issue or reply for you to file or post, then records the issue link you give it. If you want `/morning` to post approved replies with `gh` itself, that is a change to `skills/morning/actions.md`; make it with `/add-a-job` or ask Claude, and run `system/review` on it first.
 
-Ask Claude: "capture new feedback from this week's meetings." It reads your meeting notes and any public feedback issues, and saves each new piece of feedback as one file in `knowledge/inbox/` (or a Quiver research entry) titled `Feedback: <one line>`, with:
+## The change pipeline
 
-- what was asked for or reported, in the person's words, paraphrased
-- the source (meeting title and date, or the issue URL)
-- who submitted it, as a short description, plus the issue URL if they filed one publicly
-- a type: bug, missing feature, docs, or idea
+`change-pipeline` is a daily job (off by default) for people who own docs or launch messaging. It reads merged pull requests and releases in the repos in `PRODUCT_REPOS`, sorts user-facing changes from internal ones, and drafts the docs update, the changelog entry, and a short brief for each user-facing change. Its [README](../jobs/change-pipeline/README.md) has the settings.
 
-Then it raises one decision per item: "Route this feedback to the issue tracker?"
-
-To make this a job: `/add-a-job`, daily, reads meeting notes, writes only to the inbox.
-
-### 2. Route (after your yes)
-
-On a yes in `/morning`, Claude files the item: a Linear issue or a GitHub issue with the summary and source, and writes the issue link back into the feedback entry as a `Work:` line. Ideas you do not want to file stay in the inbox for `kb-health` to group.
-
-### 3. Close the loop
-
-Ask Claude, or schedule it daily: "check routed feedback for shipped work." For each entry with a `Work:` line, it checks whether that issue closed or the change shipped. When it has:
-
-1. It adds `Shipped: <date> <link>` to the entry.
-2. If the feedback came from a public GitHub issue, it drafts a short reply to the submitter: what shipped, and one link. The reply follows the reply-draft rules (reads like a person typing, no version numbers or figures, at most one link).
-3. It raises a decision: "Post this reply on <issue URL> and close the issue?"
-
-**The reply posts only after a yes in `/morning`.** On the yes, `/morning` records the approval, checks it, and posts the reply with `gh issue comment <url> --body-file <draft>`, then closes the issue with `gh issue close <url>`. This is the only public action anywhere in GTM OS, and it happens only on your yes to that specific item. Feedback from meetings or private channels gets a printed draft for you to send yourself.
-
-Out of the box, `/morning` never posts. When you set up this step, ask Claude to add one row to the action table in `skills/morning/actions.md` for these reply decisions (post the approved draft with `gh issue comment`, then `gh issue close`), and run `system/review` on that change before you use it.
-
-### 4. Trends
-
-Weekly, ask: "group this month's feedback by theme." Claude counts feedback per theme, links each theme's issues and their status, and flags themes that are growing. Save it as a report for your product team.
-
-## Optional pack: change pipeline
-
-For DevRel people who own docs. When product changes merge, it drafts the docs and changelog updates so they ship with the feature. Never merges.
-
-**You need:** `gh auth login`, read access to your product repos, write access to your docs repo.
-
-1. **Detect.** Ask Claude: "what merged in <product repos> since <date>?" It lists merged pull requests and releases with `gh pr list --state merged` and `gh release list`. To run hourly or daily, make it a job with `/add-a-job` that remembers the last change it saw with `system/memory seen` and `mark-seen`.
-2. **Classify.** For each change: user-facing (new feature, new option, changed behavior, deprecation) or internal (refactor, tests, CI). Internal changes stop here.
-3. **Draft the docs PR.** For each user-facing change, Claude finds the affected docs pages, edits them on a new branch in your docs repo, and opens a pull request with `gh pr create`, linking the product change. The `tech-writing` and `accuracy-review` skills check the edit against the merged code.
-4. **Draft the changelog PR.** A separate pull request with the changelog entry, written with the `changelog` skill.
-5. **Review.** Run `system/review` (or your repo's review) on each PR before a person looks at it.
-6. **Decide.** One decision per PR in `/morning`: "Review and merge the docs PR for <change>?" You review and merge it yourself. GTM OS never merges.
+**It never opens a pull request, pushes, or merges.** A yes in `/morning` adds a task and prints the draft for you to put in your docs.

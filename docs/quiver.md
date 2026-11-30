@@ -28,7 +28,7 @@ This page lists what changes, feature by feature, and which job it affects. Then
 
 **With Quiver:** they are saved as research entries in your workspace, searchable alongside your context and reports.
 
-**Improves:** `community-signals` (up to three entries per run), `kb-health` (filing the inbox), and any session where you paste in raw notes.
+**Improves:** `community-signals` (up to three entries per run), `kb-health` (filing the inbox), `feedback-loop` (each feedback record is a research entry titled `Feedback:`, with its status on the product note line), and any session where you paste in raw notes.
 
 ### Reports as artifacts
 
@@ -52,7 +52,7 @@ This page lists what changes, feature by feature, and which job it affects. Then
 
 **With Quiver:** it creates a task in your workspace with a due date and a link. The session-start brief and `/morning` show this week's tasks from Quiver.
 
-**Improves:** `/morning` and the session-start brief, plus every job whose yes means "track this work" (`rival-intel`, `prospect-scan`, `event-brief`, `sponsorships`, `weekly-report`, `os-health`).
+**Improves:** `/morning` and the session-start brief, plus every job whose yes means "track this work" (`rival-intel`, `prospect-scan`, `event-brief`, `sponsorships`, `weekly-report`, `journey-audit`, `change-pipeline`, `os-health`).
 
 ### Performance loop
 

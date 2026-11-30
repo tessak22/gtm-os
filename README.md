@@ -23,7 +23,7 @@
 
 ---
 
-GTM OS is a folder of plain-language files and a few scripts that runs go-to-market for a developer tool. Scheduled jobs watch competitors, find community threads worth answering, scan for prospects and events, draft social posts, and write the weekly report. Each job ends with a short list of yes/no decisions. Each morning you answer them in plain words, and only then does anything happen.
+GTM OS is a folder of plain-language files and a few scripts that runs go-to-market for a developer tool. Scheduled jobs watch competitors, find community threads worth answering, walk your onboarding as a new developer, close the feedback loop, scan for prospects and events, draft social posts, and write the weekly report. Each job ends with a short list of yes/no decisions. Each morning you answer them in plain words, and only then does anything happen.
 
 It is for marketers, DevRel people, and founders, including people who have never opened a terminal. You clone it, type `/setup` in Claude Code, and answer questions about your product. Claude Code writes your profile, sets the schedule, and connects your tools from your answers. It works fully on local files, and gets better with hosted Quiver from [QuiverGTM.dev](https://quivergtm.dev).
 
@@ -109,11 +109,14 @@ Each job is one folder in `jobs/` and also runs by hand with `system/run-job <jo
 | `competitor-watch` | Daily 08:50 | Snapshots of each competitor page and a file of what changed. Skipped with Quiver, which watches competitors for you. |
 | `rival-intel` | Daily 09:00 | A competitor brief: what moved, why it matters to your positioning, how urgent. Adds a weekly summary on Mondays. |
 | `community-signals` | Daily 09:10 | Hacker News, Reddit, GitHub, and dev.to threads from people who fit your audience, with reply drafts. |
+| `change-pipeline` | Daily 09:15 | Merged changes in your product repos, sorted user-facing from internal, with drafted docs and changelog notes and a short brief. Never opens a pull request. |
+| `feedback-loop` | Daily 09:20 | Feedback captured as records, drafted issues for what is worth filing, drafted "you asked, we built" replies when fixes ship, and trends on Mondays. |
 | `kb-health` | Mondays 09:20 | Inbox items filed, stale or conflicting notes flagged, memory notes checked, fixes proposed. |
 | `os-health` | Mondays 09:30 | Doctor findings, failed runs, jobs that got worse after a change, missing secrets, cost jumps. |
-| `event-brief` | Mondays 09:40 | Events in the next 30 days and CFPs closing within 90, scored for attend, speak, or sponsor. |
-| `weekly-report` | Mondays 09:45 | One scorecard, week over week with a 4-week trend, plus what the other jobs found. |
+| `event-brief` | Mondays 09:40 | A rolling 12-month events calendar with open CFPs and planning deadlines, scored for attend, speak, or sponsor. |
+| `weekly-report` | Mondays 09:45 | The Five Key Numbers, one milestone per journey stage with conversion between stages, and time to value, week over week with a 4-week trend. |
 | `leadership-report` | First Monday of the month, 09:50 | A plain-facts monthly review for your manager. |
+| `journey-audit` | Tuesdays 09:05 | Your product walked as a brand-new developer through the seven journey stages, each scored 1 to 5 and timed against its benchmark, with fix decisions. Full walk monthly, changed pages in between. |
 | `prospect-scan` | Tuesdays 09:40 | 5 to 10 teams that fit your audience, each with a cited signal and a first outreach line. |
 | `sponsorships` | Wednesdays 09:40 | Creators and newsletters whose audience fits yours, with published numbers only. |
 | `social-pipeline` | Thursdays 09:40 | LinkedIn and X drafts from your content, plus forum answers. |
@@ -121,7 +124,7 @@ Each job is one folder in `jobs/` and also runs by hand with `system/run-job <jo
 
 Five are on by default: `competitor-watch`, `rival-intel`, `community-signals`, `weekly-report`, and `kb-health`. A test job, `hello`, proves the runner works and is the template for new jobs. Change any of this in `os.conf`; [docs/customize.md](docs/customize.md) shows how.
 
-Skills cover the work you run by hand: `/morning` (the decision queue), `/setup`, `/add-a-job` (builds a new job with you), plus `blog-author`, `external-publication-editor`, `writing-clearly-and-concisely`, `content-publish`, `content-distribute`, `content-performance`, `competitor-teardown`, `trace`, `tech-writing`, `changelog`, `readme-writer`, `docs-review`, and `accuracy-review`.
+Skills cover the work you run by hand: `/morning` (the decision queue), `/setup`, `/add-a-job` (builds a new job with you), plus `blog-author`, `external-publication-editor`, `writing-clearly-and-concisely`, `content-publish`, `content-distribute`, `content-performance`, `competitor-teardown`, `tracking-plan` (one milestone event per journey stage), `journey-metrics` (stage conversion and time to value from analytics), `trace`, `tech-writing`, `changelog`, `readme-writer`, `docs-review`, and `accuracy-review`.
 
 ## Memory and knowledge
 

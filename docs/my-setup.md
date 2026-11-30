@@ -11,7 +11,7 @@ I lead DevRel and go-to-market at Mozilla for two developer products:
 
 So I run two products, each with its own hosted Quiver workspace. Every job runs once per product and the morning queue groups decisions by product.
 
-My copy is older than GTM OS and has grown jobs specific to my products. GTM OS is the clean version of it. Where my copy does something GTM OS ships only as a how-to, I say so.
+My copy is older than GTM OS and has grown jobs specific to my products. GTM OS is the clean version of it. Where my copy does something GTM OS does differently, I say so.
 
 ## My week
 
@@ -54,7 +54,7 @@ Quiet hours end at 9:00. Every scheduled job runs between 9:00 and 10:00, and my
 | Thu 9:40 | social-pipeline | LinkedIn and X drafts from the content calendar |
 | Fri 9:30 | content-performance | Last week's results per post and per channel |
 
-Jobs not in GTM OS (feedback capture, close, and trends, the change pipeline, the journey audit, early adopters, merge-ready) are specific to how my products and team work. The feedback loop and the change pipeline are written up as how-tos in [connectors.md](connectors.md).
+GTM OS ships the journey audit, the feedback loop (as one job, `feedback-loop`), and the change pipeline as jobs, off by default. My copies go further because of how my team works: my journey audit signs up a throwaway test account and runs the quickstart code, my feedback loop files issues and posts replies after my yes, and my change pipeline opens docs and changelog pull requests for review. The GTM OS versions draft those steps and leave the filing, posting, and merging to you. Early adopters and merge-ready are specific to my products and are not in GTM OS.
 
 My copy offers a merge as a decision when a pull request in an allowlisted repo has passed an independent review and every check. It merges only on my yes. GTM OS does not ship that: it never merges.
 

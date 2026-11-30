@@ -12,7 +12,7 @@ Five jobs are on by default. Explain each in one line:
 - `weekly-report`: one scorecard each Monday with week-over-week numbers.
 - `kb-health`: tidies your knowledge base weekly and proposes fixes.
 
-Then offer the rest, one line each: `event-brief` (events and talk deadlines), `prospect-scan` (teams that fit your audience), `sponsorships` (creators and newsletters), `social-pipeline` (LinkedIn and X drafts from your content), `content-recycle` (older pieces worth resharing), `leadership-report` (monthly summary for your manager), `os-health` (checks the system itself). Read each job's `README.md` in `jobs/<job>/` when they want more detail.
+Then offer the rest, one line each: `event-brief` (a rolling 12-month events calendar with talk and sponsor deadlines), `prospect-scan` (teams that fit your audience), `sponsorships` (creators and newsletters), `social-pipeline` (LinkedIn and X drafts from your content), `content-recycle` (older pieces worth resharing), `leadership-report` (monthly summary for your manager), `os-health` (checks the system itself), `journey-audit` (walks your product as a new developer through the seven journey stages each week), `feedback-loop` (captures feedback, drafts the issues and the "you asked, we built" replies), `change-pipeline` (drafts docs and changelog notes from what merged in your repos). Read each job's `README.md` in `jobs/<job>/` when they want more detail.
 
 Mention that each daily job uses part of their Claude plan; fewer daily jobs is a fine start. Write their picks to `ENABLED_JOBS` in `os.conf`.
 
