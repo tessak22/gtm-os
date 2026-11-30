@@ -122,16 +122,19 @@ Some tools need an API key, and hosted Quiver needs one too, so pick this before
 
 `system/secret set` only works with the Keychain; with 1Password you add items in the app. Scheduled jobs need 1Password unlocked when they run.
 
-**Keycard (recommended if you want short-lived, scoped credentials for agents).** Keycard gives agent sessions credentials for one run instead of long-lived keys on disk.
+**Keycard (for sessions you start yourself).** Keycard gives a Claude Code session short-lived, scoped credentials instead of long-lived keys on disk. It does not plug into `SECRET_CMD`: Keycard reads credentials by resource URL (`keycard credential read <url>`), not by a GTM OS handle name. So keep the Keychain or 1Password as your `SECRET_CMD` for scheduled jobs, and use Keycard only for sessions you open by hand:
 
-1. Install it and sign in, following [Keycard's coding agent guide](https://docs.keycard.ai/guides/secure-agentic-coding/):
+1. Install it, following [Keycard's coding agent guide](https://docs.keycard.ai/guides/secure-agentic-coding/):
    ```
    brew install keycardai/tap/keycard
    ```
-2. Define each credential in Keycard as that guide shows. Keycard hands them to the session as environment variables when you start it with `keycard run`.
-3. Set `SECRET_CMD` to the command that prints one value by name, with `{handle}` where the name goes. Keycard's docs are the source for that command.
+2. Sign in and add a `keycard.toml` in this folder that lists each credential as an environment variable, as that guide shows.
+3. Start Claude Code inside a Keycard session:
+   ```
+   keycard run claude
+   ```
 
-Keycard works best for sessions you start yourself. For scheduled jobs, the Keychain or 1Password is the tested path.
+Inside a Keycard session those credentials are environment variables the session can read. They are short-lived and scoped, but the session can see them, unlike the keys GTM OS reads through `SECRET_CMD`. Keep GTM OS's own keys in the Keychain or 1Password.
 
 ## 5. Run /setup
 
