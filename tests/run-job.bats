@@ -212,6 +212,19 @@ inbox_count() { # inbox_count <glob suffix>
   [[ "$second" == *"Bash(system/memory *)"* ]]
 }
 
+@test "a clean run settles the same job's earlier failure decision" {
+  make_job fake-job
+  mkdir -p "$INBOX"
+  printf '# fake-job my-product run 20260101T000000Z (failed)\n\n## Decisions\n- D1 | my-product | system | Job fake-job failed; rerun? | recommend: yes | evidence: none | artifact: none\n' \
+    > "$INBOX/20260101T000000Z-fake-job-my-product.md"
+  printf '# other-job my-product run 20260101T000000Z (failed)\n\n## Decisions\n' > "$INBOX/20260101T000000Z-other-job-my-product.md"
+  run system/run-job fake-job my-product
+  [ "$status" -eq 0 ]
+  [ ! -e "$INBOX/20260101T000000Z-fake-job-my-product.md" ]
+  [ -e "$INBOX/done/20260101T000000Z-fake-job-my-product.md" ]
+  [ -e "$INBOX/20260101T000000Z-other-job-my-product.md" ]
+}
+
 @test "store unreachable becomes failure decision" {
   set_conf PRODUCTS "acme"
   set_conf QUIVER_acme "hosted"

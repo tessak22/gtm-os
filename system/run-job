@@ -782,6 +782,15 @@ EOF
   fi
 fi
 
+# A clean run settles this job's earlier failure decisions for this product: asking to fix and rerun
+# a job that has since run cleanly would only waste a morning answer.
+for f in "$INBOX"/*-"$JOB-$PRODUCT".md "$INBOX"/*-"$JOB-$PRODUCT"-failed.md; do
+  [ -f "$f" ] && [ "$f" != "${WROTE:-}" ] || continue
+  case "$(head -n 1 "$f")" in
+    "# $JOB $PRODUCT run "*" (failed)") mkdir -p "$INBOX/done" && mv "$f" "$INBOX/done/" && log "settled earlier failure ${f##*/}" ;;
+  esac
+done
+
 [ "$LOCKED" = 1 ] && date -u +%FT%TZ > "$DONE"
 log "exit 0"
 finish 0
