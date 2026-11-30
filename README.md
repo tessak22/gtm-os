@@ -5,7 +5,7 @@
 <h1 align="center">GTM OS</h1>
 
 <p align="center">
-  The agentic OS I run dev tool go-to-market on: research, content, community, pipeline, reporting, and knowledge, with you approving every move.
+  The agentic OS I run dev tool go-to-market on: research, content, community, pipeline, reporting, and knowledge. Nothing ships without my yes.
 </p>
 
 <p align="center">
