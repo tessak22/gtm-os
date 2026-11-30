@@ -5,7 +5,7 @@ Part of the `you-asked-we-built` skill.
 ## Shipped feedback
 
 - **Files mode:** `jobs/feedback-loop/ledger.sh list outputs/feedback/<product>` prints one line per record: status, type, theme, date, work, public, file, title. Keep records with status `shipped` or `closed` whose front matter `shipped:` date falls in the period. Group them by theme; the theme's voices are its records.
-- **Quiver mode:** `list_research_entries`, titles starting `Feedback:`, whose `product_note` reads `status: shipped` or `status: closed` with a work link. Group by the `theme:` slug.
+- **Quiver mode:** `list_research_entries`, titles starting `Feedback:`, whose `product_note` reads `status: shipped` or `status: closed` with a work link and a `shipped: <date>` in the period. Group by the `theme:` slug.
 - Leave out `praise` and `idea` records, and closed records whose work did not ship.
 
 ## User-facing changes

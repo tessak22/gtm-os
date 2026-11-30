@@ -30,7 +30,7 @@ A roundup post shows developers that feedback leads somewhere: what they asked f
 6. **Leave out internal changes, praise, and ideas that were not built.** Why: the post is about feedback that turned into product.
 7. **Fewer than two items: no post.** Say so and suggest the single feedback-loop replies instead. Why: a roundup with one item reads as filler.
 8. **Voice from Step 0. No em dashes, no hype, no slogans, no figures the sources do not state.** Why: the post goes out under the person's name.
-9. **Never publish, schedule, or post.** One decision, in the exact format from `skills/job-conventions/SKILL.md`: "Publish the <Month YYYY> you asked, we built post (draft in <path>)?". Why: drafts, not actions; `content-publish` prepares it after a yes.
+9. **Never publish, schedule, or post.** One decision, in the exact format from `skills/job-conventions/SKILL.md`: "Publish the <Month YYYY> you asked, we built post (draft in <path>)?". On a yes, ask the person for a publish date, then set `publish_date` and `status: approved` in the draft's front matter before handing it to `content-publish`, which needs both. Why: drafts, not actions.
 
 ## Which note to open for which task
 

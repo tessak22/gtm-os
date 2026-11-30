@@ -32,7 +32,7 @@ The morning queue asks the person for the issue link and records it: `status: ro
 - GitHub work: the facts list each routed record as `shipped`, `open`, `not-shipped`, or `unknown`.
 - Other trackers: with a connector in the facts, read the item's status (done or completed is shipped; canceled is not-shipped). Without one, leave it and say so under Coverage.
 - `not-shipped`: change nothing; list it under Close as "closed, not shipped".
-- `shipped`: set `status: shipped` and `shipped: <date>` on every record of that theme, then draft one reply per public source and one follow-up note for private sources.
+- `shipped`: set `status: shipped` and `shipped: <date>` on every record of that theme (Quiver: `product_note` becomes `feedback; status: shipped; work: <link>; theme: <slug>; shipped: <date>`), then draft one reply per public source and one follow-up note for private sources.
 
 ## The reply draft
 
