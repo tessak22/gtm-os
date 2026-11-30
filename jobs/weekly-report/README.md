@@ -1,6 +1,6 @@
 # weekly-report
 
-Your Monday scorecard: one table of the numbers you care about, week over week with a 4-week trend, plus what shipped, what the other jobs found, and what is planned this week. Facts only; anything that needs you becomes a decision.
+Your Monday scorecard: the Five Key Numbers, one milestone per developer journey stage (Discovery, First Impression, Onboarding Setup, First Value, Adoption, Expansion, Advocacy) with the conversion between stages, and time to value, week over week with a 4-week trend, plus what shipped, what the other jobs found, and what is planned this week. Facts only; anything that needs you becomes a decision.
 
 ## Schedule
 
@@ -10,7 +10,7 @@ Your Monday scorecard: one table of the numbers you care about, week over week w
 
 Nothing to start. Two ways to feed it numbers:
 
-1. **By hand (default).** The first run copies `jobs/weekly-report/weekly-numbers.template.md` to `outputs/weekly-numbers.md`. Each Monday, add a `## Week of <Monday>` section at the top and fill in what you have. If this week's section is missing or empty, the report still ships and the morning queue asks you to fill it in and rerun. With more than one product, keep one file per product as `outputs/weekly-numbers-<product>.md`.
+1. **By hand (default).** The first run copies `jobs/weekly-report/weekly-numbers.template.md` to `outputs/weekly-numbers.md`. Each Monday, add a `## Week of <Monday>` section at the top and fill in what you have: the Five Key Numbers, the count that reached each journey stage, and time to value. The `tracking-plan` skill helps you pick one event per stage. If this week's section is missing or empty, the report still ships and the morning queue asks you to fill it in and rerun. With more than one product, keep one file per product as `outputs/weekly-numbers-<product>.md`.
 2. **Analytics connectors (optional).** Connect your analytics tool's MCP server in Claude Code, then list the read-only tool names in `os.conf`:
 
 ```

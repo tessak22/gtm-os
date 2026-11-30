@@ -1,6 +1,6 @@
 ---
 name: weekly-report
-description: "Monday weekly marketing report per product: one scorecard, facts only, week over week with a 4-week trend, plus signals from the week's job reports. Numbers come from optional read-only analytics connectors and the person's manual scorecard (outputs/weekly-numbers.md); when that is empty and no connector answers, the report still ships and raises a decision to fill it in. Saves one report through the store, ends with a Decisions block. Use for 'weekly marketing report', 'Monday report', 'weekly scorecard'."
+description: "Monday weekly marketing report per product: the Five Key Numbers, one milestone metric per developer journey stage (Discovery, First Impression, Onboarding Setup, First Value, Adoption, Expansion, Advocacy), conversion between stages, and time to value, week over week with a 4-week trend, plus signals from the week's job reports. Numbers come from optional read-only analytics connectors and the person's manual scorecard (outputs/weekly-numbers.md); when that is empty and no connector answers, the report still ships and raises a decision to fill it in. Saves one report through the store, ends with a Decisions block. Use for 'weekly marketing report', 'Monday report', 'weekly scorecard'."
 ---
 
 # Weekly marketing report (Mondays)
@@ -12,25 +12,37 @@ Load `job-conventions` first and run its Step 0 for the product. Never silent: t
 - `product`: from the job facts.
 - Windows, from the job facts: this week = the last full Monday to Sunday; last week = the 7 days before; 4-week trend = four full weeks ending this week.
 
+## What the scorecard holds
+
+Three blocks, in this order, defined in [metrics.md](metrics.md):
+
+1. **The Five Key Numbers:** new developers from new accounts, average product usage per developer, developers running in production, developers from mid-market to enterprise accounts, total developers in the community.
+2. **The journey:** one milestone metric for each of the seven stages, in journey order with these names (`skills/job-conventions/journey.md`), and the conversion from each stage to the next.
+3. **Time to value:** median and 75th percentile, signup to First Value.
+
+Why: these show whether developers arrive, get value, and stay.
+
 ## Data rules
 
 - Missing = **unavailable**, never zero. Say which source failed. Why: a zero reads as a real collapse and triggers the wrong reaction.
 - Every rate shows numerator, denominator, window: "28% (19 of 67 signups, Sep 28 to Oct 4)". Why: a bare percent hides how small the base is and which week it covers.
 - Week over week as absolute and percent; percent only when last week is 10 or more. Why: on small numbers a percent swing is noise that looks dramatic.
-- Facts only. No recommendations in the body (they go in Decisions). Why: recommendations in prose never get a yes or no; in Decisions they do.
-- Label search numbers "provisional" if the window ended under 3 days ago, ad conversions under 7. Why: those sources keep filling in for days, so early numbers read low.
+- A stage with no number stays "unavailable"; never fill it in from the stages around it. Why: an interpolated stage invents a conversion rate.
+- Label each conversion by how it was measured: "cohort" (from a connector, per [metrics.md](metrics.md)) or "weekly flow" (this week's counts, manual scorecard). Why: the two are not comparable.
+- Facts only. No recommendations in the body (they go in Decisions). Why: recommendations in prose never get a yes or no.
+- Label search numbers "provisional" if the window ended under 3 days ago, ad conversions under 7. Why: those keep filling in for days.
 - Max 40 tool calls. Why: keeps a weekly run bounded in time and cost.
 
 ## Sources
 
-1. **Manual scorecard.** The weekly numbers file named in the job facts (`outputs/weekly-numbers-<product>.md` or `outputs/weekly-numbers.md`). Read the `## Week of <this week's Monday>` section and the three before it. Each row is one metric; an empty Value cell is unavailable. Use the Source column as the metric's source. Never edit this file. Why: it is the person's own record; a job that writes to it could overwrite real numbers.
-2. **Analytics connectors (optional, reads only).** Only the tools listed in the job facts. Why: reads only, and only allowed tools, so a report can never change the person's analytics setup. One bounded aggregate query per metric; state the definition next to any unclear number. Exclude internal and test accounts when the connector allows it, and say how. When a connector and the manual scorecard disagree, show the connector number and note the difference in Sources and gaps.
-3. **The store.** Content calendar for this week and next and content published this week (files: `outputs/drafts/` front matter `publish_date` and `published`; Quiver: `get_content_calendar`, `list_content`), active campaigns (Quiver), tasks (`system/store tasks <product>` output or Quiver `get_this_week`).
-4. **This week's job reports.** The week's reports from the other jobs (rival-intel, community-signals, prospect-scan, event-brief, social-pipeline, sponsorships, content-recycle): titles and summary lines only, through the store's prior-report path.
+1. **Manual scorecard.** The weekly numbers file named in the job facts. Read the `## Week of <this week's Monday>` section and the three before it. An empty Value cell is unavailable; the Source column is the metric's source. Never edit this file. Why: it is the person's own record.
+2. **Analytics connectors (optional, reads only).** Only the tools listed in the job facts. Why: a report can never change the person's analytics setup. Follow [metrics.md](metrics.md) for the queries. When a connector and the scorecard disagree, show the connector number and note the difference in Sources and gaps.
+3. **The store.** This week's and next week's calendar and published content (files: `outputs/drafts/` front matter; Quiver: `get_content_calendar`, `list_content`), campaigns (Quiver), tasks (`system/store tasks <product>` or `get_this_week`).
+4. **This week's job reports.** Titles and summary lines only, through the store's prior-report path. The newest journey-audit report gives the walked time to value; show it beside the measured one, labeled.
 
 ## Anomaly check
 
-For each metric with both weeks available, a drop of 15% or more on a last-week base of 10 or more is an anomaly. Each anomaly gets a line at the top of the Headline and a decision.
+For each metric with both weeks available, a drop of 15% or more on a last-week base of 10 or more is an anomaly. So is a stage conversion that falls 10 or more points on a base of 30 or more. Each anomaly gets a line at the top of the Headline and a decision.
 
 ## Report
 
@@ -38,25 +50,22 @@ Under 1,000 words, in the sections and order [report-format.md](report-format.md
 
 ## Decisions
 
-- **Numbers missing.** When the job facts say the weekly numbers file is empty for this week and no connector returned numbers, raise this first (exact format below, since code parses it):
+- **Numbers missing.** When the job facts say the weekly numbers file is empty for this week and no connector returned numbers, raise this first (exact format, since code parses it):
 
 ```
 - D1 | <product> | weekly-report | Fill in outputs/weekly-numbers.md for the week of <Monday>, then rerun weekly-report? | recommend: yes | evidence: outputs/weekly-numbers.md | artifact: <saved report path or URL>
 ```
 
-  Use the exact file path from the job facts. Why: products can have their own numbers file; the wrong path sends the person to fill in the wrong one. On a yes, the morning skill opens the file for the person and, once they say it is filled in, reruns `FORCE=1 system/run-job weekly-report <product>`.
-- **Anomalies.** One decision per anomaly, worded around a concrete next step, ordered by largest percentage drop:
-
-```
-- D2 | <product> | weekly-report | Add a task to investigate the 55% week-over-week drop in activation (6 of 79 new accounts, from 12 of 71)? | recommend: yes | evidence: <source link for that metric> | artifact: <saved report path or URL>
-```
-
-- Otherwise only where a number crosses a line the person would act on: a target off pace, a source broken two weeks running, an open decision from the week's job reports still pending. Evidence is the metric's source or the job report.
+  Use the exact file path from the job facts. Why: products can have their own numbers file.
+- **Anomalies.** One decision per anomaly, around a concrete next step, largest drop first, with the wording in [report-format.md](report-format.md).
+- **No milestone events.** When four or more stages are unavailable two weeks running, one decision: run the tracking-plan skill. Why: without events the journey cannot be measured.
+- Otherwise only where a number crosses a line the person would act on. Evidence is the metric's source or the job report.
 
 ## Which note to open for which task
 
 | Task | Open |
 |---|---|
-| Writing and saving the report (sections, `log_performance`) | [report-format.md](report-format.md) |
+| Definitions, connector queries, conversion, and time to value | [metrics.md](metrics.md) |
+| Writing and saving the report (sections, decisions, `log_performance`) | [report-format.md](report-format.md) |
 | Checking your report before you finish | [expectations.md](expectations.md) |
 | Seeing the blank weekly numbers form the person fills in | [weekly-numbers.template.md](weekly-numbers.template.md) |
