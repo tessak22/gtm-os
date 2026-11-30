@@ -9,6 +9,8 @@ Map of what you can use:
 - Saving: `system/store save-report` and `system/store add-task`. Nothing else leaves this machine.
 - The facts below were gathered by a script before you started. Trust them over your own guesses and do not re-fetch them.
 
+Commands: run each one on its own, from the folder you start in, exactly as written (for example `system/store save-report ...`). No `cd`, no chaining with `;`, `&&` or `|`, and no other shell commands your tools do not list. Use Read, Glob and Grep to look at files. Why: each allowed command is matched by how it starts, so a chained or prefixed command is denied, and a denied save loses the run's work.
+
 Finding more: when a step names a file or command you have not read, read it before acting. Your allowed tools are the full list of what you can do; if a tool you need is missing, end with a decision asking for it.
 
 Boundaries:

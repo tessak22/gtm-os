@@ -504,6 +504,7 @@ EOF
   run system/run-job fake-job my-product
   [ "$status" -eq 0 ]
   grep -q 'nobody is watching this session' "$FAKE_CLAUDE_ARGV"
+  grep -q 'No `cd`, no chaining' "$FAKE_CLAUDE_ARGV"
   grep -q '^Your task:$' "$FAKE_CLAUDE_ARGV"
   grep -q 'BEGIN DATA: facts gathered before this session' "$FAKE_CLAUDE_ARGV"
   grep -q 'BEGIN DATA: product context' "$FAKE_CLAUDE_ARGV"
