@@ -2,7 +2,7 @@
 
 Step 2b of setup, when the person does not use hosted Quiver.
 
-Interview them section by section and write `profile/<product>/`. One file at a time, in this order: `product.md`, `audience.md`, `voice.md`, `competitors.md`, `sources.md`.
+Interview them section by section and write `profile/<product>/`. One file at a time, in this order: `product.md`, `audience.md`, `voice.md`, `competitors.md`, `sources.md`. `strategy.md` is optional: once the five are done, offer the `strategy` skill to set their company stage and targets, or leave it for later.
 
 For each file:
 
