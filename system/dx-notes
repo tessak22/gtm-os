@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# List the product friction the team logged in knowledge/dx-notes.md (the dogfooding skill writes it).
+#
+# Usage:
+#   system/dx-notes open [file]     one line per section whose Status is open:
+#                                   key<TAB>stage<TAB>severity<TAB>type<TAB>title
+#                                   key is "knowledge/dx-notes.md#<date>-<slug>" (a stable ID for system/memory)
+#   system/dx-notes stages [file]   the journey stages with at least one open section, one per line
+#
+# A section starts with "## YYYY-MM-DD: <title>" and holds "- Stage:", "- Type:", "- Severity:", and
+# "- Status:" lines (format in skills/dogfooding/log-format.md). A section with no Status line counts as
+# open. Text inside the fenced format example is skipped. A missing file prints nothing.
+# Exit: 0 ok, 2 bad usage. Bash 3.2 compatible.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib/config.sh
+. "$HERE/lib/config.sh"
+ROOT="$(gtm_root)"
+
+usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+cmd="${1:-}"
+file="${2:-$ROOT/knowledge/dx-notes.md}"
+case "$cmd" in open|stages) ;; *) usage ;; esac
+[ -f "$file" ] || exit 0
+
+rows() {
+  awk '
+    function flush() {
+      if (title == "") return
+      st = tolower(status); if (st == "") st = "open"
+      if (st ~ /^open/) {
+        slug = tolower(title); gsub(/[^a-z0-9]+/, "-", slug); gsub(/^-+|-+$/, "", slug)
+        slug = substr(slug, 1, 60); sub(/-+$/, "", slug)
+        printf "knowledge/dx-notes.md#%s-%s\t%s\t%s\t%s\t%s\n", date, slug, (stage == "" ? "unknown" : stage), (sev == "" ? "unknown" : sev), (type == "" ? "unknown" : type), title
+      }
+      title = ""; stage = ""; sev = ""; type = ""; status = ""
+    }
+    function val(line) { sub(/^- [A-Za-z ]+:[ \t]*/, "", line); gsub(/\t/, " ", line); sub(/[ \t]+$/, "", line); return line }
+    /^```/ { fence = !fence; next }
+    fence { next }
+    /^## [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]:/ {
+      flush()
+      date = substr($0, 4, 10); title = substr($0, 15); sub(/^[ \t]+/, "", title); gsub(/\t/, " ", title)
+      next
+    }
+    /^## / { flush(); next }
+    title != "" && /^- Stage:/ { stage = val($0) }
+    title != "" && /^- Type:/ { type = val($0) }
+    title != "" && /^- Severity:/ { sev = val($0) }
+    title != "" && /^- Status:/ { status = val($0) }
+    END { flush() }
+  ' "$file"
+}
+
+case "$cmd" in
+  open) rows ;;
+  stages) rows | cut -f2 | grep -v '^unknown$' | awk '!seen[$0]++' ;;
+esac

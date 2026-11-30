@@ -32,6 +32,7 @@ One line per note in this folder, so an agent can find a note by what it is abou
 
 Line format: `- <path>: <what the note is about, in the words someone would ask with>`. Name the topic, not the answer: "the plumber's advice on the boiler", not "replace the valve, $240". Exact values stay in the note, so the line never goes stale when a number changes. `system/kb new` adds the line for you; update it by hand when you rename, delete, or change what a note covers. `system/kb check` and the weekly `kb-health` check list notes with no line and lines with no note. How the base works: `skills/knowledge/SKILL.md`.
 
+- `dx-notes.md`: product friction the team hit while using its own product, each with the stage, the exact command and output, and whether it is still open.
 - `editorial-principles.md`: the standard for anything published outside your own site: accuracy, sourcing, disclosure, tone, and the review steps before it ships.
 - `quiver-feedback.md`: problems with hosted Quiver and features the person wishes it had, each filed as a GitHub issue on the Quiver repo.
 
